@@ -14,6 +14,8 @@ export type OrgPerson = {
   role: string;
   /** Reporting Manager's User.id, or null. May point at someone inactive. */
   managerId: string | null;
+  /** Their current projects that the viewer may see (from /api/our-team). */
+  projects?: { id: number; name: string }[];
 };
 
 export type OrgNode = OrgPerson & { reports: OrgNode[]; totalReports: number };

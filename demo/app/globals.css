@@ -219,3 +219,72 @@ textarea::placeholder {
     content: attr(data-placeholder);
   }
 }
+
+/**
+ * Our Team: the reporting lines drawn as a family tree. Each person is a
+ * box; a vertical line drops from a manager, a horizontal bar spans their
+ * reports, and a short line rises into each report's box. Built from the
+ * nested ul/li the page already renders, so screen readers still get a
+ * plain list. Lines use ink-300, a shape colour (never text).
+ */
+@layer components {
+  .family-tree ul {
+    @apply flex justify-center relative;
+    padding-top: 1.5rem;
+  }
+  .family-tree li {
+    @apply flex flex-col items-center relative;
+    padding: 1.5rem 0.5rem 0;
+  }
+  /* The bar over the reports: each li draws its left and right half. */
+  .family-tree li::before,
+  .family-tree li::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 50%;
+    width: 50%;
+    height: 1.5rem;
+    border-top: 2px solid theme("colors.ink.300");
+  }
+  .family-tree li::after {
+    right: auto;
+    left: 50%;
+    border-left: 2px solid theme("colors.ink.300");
+  }
+  /* No bar beyond the first and last report; a single report needs none. */
+  .family-tree li:first-child::before,
+  .family-tree li:last-child::after {
+    border: 0 none;
+  }
+  .family-tree li:last-child::before {
+    border-right: 2px solid theme("colors.ink.300");
+  }
+  .family-tree li:only-child::before,
+  .family-tree li:only-child::after {
+    display: none;
+  }
+  .family-tree li:only-child {
+    padding-top: 0;
+  }
+  /* The line down from a manager to the bar. */
+  .family-tree ul ul::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    height: 1.5rem;
+    border-left: 2px solid theme("colors.ink.300");
+  }
+  /* The heads at the top stand side by side with no lines above them. */
+  .family-tree > ul {
+    padding-top: 0;
+  }
+  .family-tree > ul > li::before,
+  .family-tree > ul > li::after {
+    display: none;
+  }
+  .family-tree > ul > li {
+    padding-top: 0;
+  }
+}
