@@ -10,6 +10,7 @@ vi.mock("@/lib/db", () => ({
       count: vi.fn(),
     },
     auditEntry: { create: vi.fn() },
+    projectMember: { findMany: vi.fn() },
     $transaction: vi.fn(),
   },
 }));
@@ -22,10 +23,11 @@ vi.mock("@/lib/server-access", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/server-access")>()),
   requireUser: vi.fn(),
   writeAudit: vi.fn(),
+  visibleProjectIds: vi.fn(),
 }));
 
 import { prisma } from "@/lib/db";
-import { requireUser, writeAudit, reportingManagerProblem, type SessionUser } from "@/lib/server-access";
+import { requireUser, writeAudit, reportingManagerProblem, visibleProjectIds, type SessionUser } from "@/lib/server-access";
 import { accessRole } from "@/lib/role-access";
 import { GET } from "@/app/api/our-team/route";
 import { PATCH, DELETE } from "@/app/api/our-team/[id]/route";
@@ -63,6 +65,10 @@ beforeEach(() => {
     m.mockReset();
   }
   db.$transaction.mockResolvedValue([] as never);
+  db.projectMember.findMany.mockReset();
+  db.projectMember.findMany.mockResolvedValue([] as never);
+  vi.mocked(visibleProjectIds).mockReset();
+  vi.mocked(visibleProjectIds).mockResolvedValue("all");
 });
 
 describe("GET /api/our-team", () => {
@@ -81,6 +87,30 @@ describe("GET /api/our-team", () => {
     expect(body.canEdit).toBe(role === "Admin" || role === "HR");
     expect(body.people[0]).toMatchObject({ id: "dev-1", managerId: "lead-1" });
     expect(db.user.findMany.mock.calls[0][0]).toMatchObject({ where: { isActive: true } });
+  });
+});
+
+describe("GET /api/our-team projects", () => {
+  it("lists each person's current projects once, only those the viewer can see", async () => {
+    vi.mocked(requireUser).mockResolvedValue(actor("Developer"));
+    vi.mocked(visibleProjectIds).mockResolvedValue([7]);
+    db.user.findMany.mockResolvedValue([{ ...DEV, designation: null }] as never);
+    db.projectMember.findMany.mockResolvedValue([
+      { userId: "dev-1", project: { id: 7, name: "EniMAX" } },
+      { userId: "dev-1", project: { id: 7, name: "EniMAX" } }, // a second membership role
+    ] as never);
+    const body = await (await GET()).json();
+    expect(body.people[0].projects).toEqual([{ id: 7, name: "EniMAX" }]);
+    const where = db.projectMember.findMany.mock.calls[0][0]!.where as { project: unknown };
+    expect(where.project).toEqual({ status: { not: "Delivered" }, id: { in: [7] } });
+  });
+
+  it("an Admin sees every current project", async () => {
+    vi.mocked(requireUser).mockResolvedValue(actor("Admin"));
+    db.user.findMany.mockResolvedValue([{ ...DEV, designation: null }] as never);
+    await GET();
+    const where = db.projectMember.findMany.mock.calls[0][0]!.where as { project: unknown };
+    expect(where.project).toEqual({ status: { not: "Delivered" } });
   });
 });
 

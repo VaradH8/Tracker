@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Network, UserMinus, UserPlus, Users2 } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, Network, UserMinus, UserPlus, Users2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Modal } from "@/components/Modal";
 import { useToast } from "@/components/Toast";
@@ -42,6 +42,9 @@ export default function OrgChartPage() {
   const tree = useMemo(() => buildOrgTree(people), [people]);
   const canEdit = !!data?.canEdit;
   const nameOf = (id: string | null) => people.find((p) => p.id === id)?.name ?? "no one";
+
+  // Everyone who has reports: what "Collapse all" folds away.
+  const managerIds = useMemo(() => new Set(people.filter((p) => people.some((x) => x.managerId === p.id)).map((p) => p.id)), [people]);
 
   function toggle(id: string) {
     setCollapsed((prev) => {
@@ -87,7 +90,7 @@ export default function OrgChartPage() {
 
   return (
     <AppShell>
-      <div className="max-w-container mx-auto px-6 py-8">
+      <div className="max-w-container-wide mx-auto px-6 py-8">
         <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="font-heading text-3xl font-semibold">Our Team</h1>
@@ -115,18 +118,32 @@ export default function OrgChartPage() {
         {data && (
           <div className="grid grid-cols-1 gap-6">
             <section className="card p-5" aria-labelledby="org-tree-h">
-              <h2 id="org-tree-h" className="font-heading text-base font-semibold mb-3 flex items-center gap-2">
-                <Network size={16} className="text-brand-blueText" aria-hidden="true" /> Reporting lines
-              </h2>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <h2 id="org-tree-h" className="font-heading text-base font-semibold flex items-center gap-2">
+                  <Network size={16} className="text-brand-blueText" aria-hidden="true" /> Reporting lines
+                </h2>
+                {tree.roots.length > 0 && (
+                  <span className="flex gap-1">
+                    <button className="btn-ghost text-xs px-3" onClick={() => setCollapsed(new Set())}>
+                      Expand all
+                    </button>
+                    <button className="btn-ghost text-xs px-3" onClick={() => setCollapsed(new Set(managerIds))}>
+                      Collapse all
+                    </button>
+                  </span>
+                )}
+              </div>
               {tree.roots.length === 0 ? (
                 <p className="text-sm text-ink-500">No one is in the hierarchy yet.</p>
               ) : (
-                <ul className="space-y-1">
+                // Wide teams scroll sideways; the tree is centred when it fits.
+                <div className="overflow-x-auto pb-2">
+                  <div className="family-tree inline-block min-w-full py-2">
+                <ul aria-label="Reporting lines">
                   {tree.roots.map((n) => (
                     <TreeNode
                       key={n.id}
                       node={n}
-                      depth={0}
                       collapsed={collapsed}
                       toggle={toggle}
                       canEdit={canEdit}
@@ -135,6 +152,8 @@ export default function OrgChartPage() {
                     />
                   ))}
                 </ul>
+                  </div>
+                </div>
               )}
             </section>
 
@@ -211,9 +230,56 @@ function RemoveButton({ name, onClick }: { name: string; onClick: () => void }) 
   );
 }
 
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}
+
+function IconButton({
+  label,
+  onClick,
+  danger,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`tap-target grid place-items-center h-7 w-7 rounded border border-ink-200 hover:bg-ink-100 ${
+        danger ? "text-brand-redText" : "text-ink-700"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Up to two project names on a person's box; the rest as "+N", all in the tooltip. */
+function Projects({ projects }: { projects: { id: number; name: string }[] }) {
+  if (projects.length === 0) return null;
+  const shown = projects.slice(0, 2);
+  const all = projects.map((p) => p.name).join(", ");
+  return (
+    <p className="mt-2 flex flex-wrap justify-center gap-1" title={`Projects: ${all}`} aria-label={`Projects: ${all}`}>
+      {shown.map((p) => (
+        <span key={p.id} className="pill-blue max-w-full truncate">
+          {p.name}
+        </span>
+      ))}
+      {projects.length > shown.length && <span className="pill-grey">+{projects.length - shown.length}</span>}
+    </p>
+  );
+}
+
+/** One person as a box in the family tree, with their reports below. */
 function TreeNode({
   node,
-  depth,
   collapsed,
   toggle,
   canEdit,
@@ -221,7 +287,6 @@ function TreeNode({
   onRemove,
 }: {
   node: OrgNode;
-  depth: number;
   collapsed: Set<string>;
   toggle: (id: string) => void;
   canEdit: boolean;
@@ -230,43 +295,57 @@ function TreeNode({
 }) {
   const hasReports = node.reports.length > 0;
   const open = !collapsed.has(node.id);
+  const head = node.role === "Admin";
+  const sub = [roleLabel(node.role), node.designation].filter(Boolean).join(" · ");
   return (
     <li>
-      <div className="flex flex-wrap items-center gap-2 rounded px-2 py-1.5 hover:bg-ink-50">
-        {hasReports ? (
+      <div className={`card w-48 p-3 text-center ${head ? "border-2 border-brand-blue" : ""}`}>
+        <span
+          aria-hidden="true"
+          className={`mx-auto mb-2 grid h-10 w-10 place-items-center rounded-full text-sm font-semibold ${
+            head ? "bg-brand-blue text-white" : "bg-brand-blueBg text-brand-blueText"
+          }`}
+        >
+          {initials(node.name)}
+        </span>
+        <p className="text-sm font-medium text-ink-900 truncate" title={node.name}>
+          {node.name}
+        </p>
+        <p className="text-xs text-ink-500 truncate" title={sub}>
+          {sub}
+        </p>
+        <Projects projects={node.projects ?? []} />
+        {hasReports && (
           <button
             onClick={() => toggle(node.id)}
             aria-expanded={open}
-            aria-label={`${open ? "Collapse" : "Expand"} ${node.name}'s reports`}
-            className="tap-target grid place-items-center h-6 w-6 rounded hover:bg-ink-100"
+            aria-label={`${open ? "Hide" : "Show"} ${node.name}'s reports`}
+            className="tap-target mt-2 inline-flex items-center gap-1 rounded-pill bg-ink-100 px-3 py-1 text-xs font-medium text-ink-700 hover:bg-ink-200"
           >
-            <ChevronRight size={16} aria-hidden="true" className={open ? "rotate-90" : ""} />
+            {node.reports.length} report{node.reports.length === 1 ? "" : "s"}
+            {node.totalReports > node.reports.length ? ` · ${node.totalReports} in all` : ""}
+            <ChevronDown size={14} aria-hidden="true" className={open ? "rotate-180" : ""} />
           </button>
-        ) : (
-          <span className="h-6 w-6" aria-hidden="true" />
         )}
-        <PersonLabel p={node} />
-        <span className="pill-grey">
-          {node.reports.length} direct{node.totalReports > node.reports.length ? ` · ${node.totalReports} in all` : ""}
-        </span>
         {canEdit && (
-          <span className="flex gap-1 ml-auto">
-            {node.role !== "Admin" && (
-              <button className="btn-ghost border border-ink-200 text-xs px-3" onClick={() => onMove(node)}>
-                Change manager
-              </button>
+          <div className="mt-2 flex justify-center gap-1">
+            {!head && (
+              <IconButton label={`Change manager for ${node.name}`} onClick={() => onMove(node)}>
+                <ArrowLeftRight size={14} aria-hidden="true" />
+              </IconButton>
             )}
-            <RemoveButton name={node.name} onClick={() => onRemove(node)} />
-          </span>
+            <IconButton label={`Remove ${node.name} (left the org)`} onClick={() => onRemove(node)} danger>
+              <UserMinus size={14} aria-hidden="true" />
+            </IconButton>
+          </div>
         )}
       </div>
       {hasReports && open && (
-        <ul className="ml-5 pl-4 border-l border-ink-200 space-y-1" aria-label={`Reports of ${node.name}`}>
+        <ul aria-label={`Reports of ${node.name}`}>
           {node.reports.map((c) => (
             <TreeNode
               key={c.id}
               node={c}
-              depth={depth + 1}
               collapsed={collapsed}
               toggle={toggle}
               canEdit={canEdit}
