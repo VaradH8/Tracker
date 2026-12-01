@@ -1,5 +1,5 @@
 /**
- * The reporting-line tree (Team Map page), as pure functions so the
+ * The reporting-line tree (Our Team page), as pure functions so the
  * server route, the page and the tests all agree on its shape.
  *
  * Roots are Admins (they head the organisation) and Leads with no active

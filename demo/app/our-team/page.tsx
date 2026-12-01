@@ -26,7 +26,7 @@ export default function OrgChartPage() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/team-map", { cache: "no-store" });
+      const res = await fetch("/api/our-team", { cache: "no-store" });
       if (!res.ok) throw new Error();
       setData((await res.json()) as Data);
       setFailed(false);
@@ -66,7 +66,7 @@ export default function OrgChartPage() {
       danger: true,
     });
     if (!ok) return;
-    const res = await fetch(`/api/team-map/${p.id}`, { method: "DELETE" });
+    const res = await fetch(`/api/our-team/${p.id}`, { method: "DELETE" });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) return toast.show(body.error ?? "Couldn't remove them.", "error");
     toast.show(`${p.name} was removed from the hierarchy.`);
@@ -74,7 +74,7 @@ export default function OrgChartPage() {
   }
 
   async function setManager(id: string, managerId: string | null): Promise<string | null> {
-    const res = await fetch(`/api/team-map/${id}`, {
+    const res = await fetch(`/api/our-team/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ managerId }),
@@ -90,7 +90,7 @@ export default function OrgChartPage() {
       <div className="max-w-container mx-auto px-6 py-8">
         <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="font-heading text-3xl font-semibold">Team Map</h1>
+            <h1 className="font-heading text-3xl font-semibold">Our Team</h1>
             <p className="text-sm text-ink-500 mt-1">
               Who reports to whom. {canEdit ? "You can place people and change their manager." : "Read-only."}
             </p>

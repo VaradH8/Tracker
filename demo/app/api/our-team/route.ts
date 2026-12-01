@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { canManageStaff, requireUser } from "@/lib/server-access";
 
-/** The reporting-line data behind /team-map. Every signed-in Tracker user
+/** The reporting-line data behind /our-team. Every signed-in Tracker user
  *  may read it (it's a read-only org map for them); only Admin and HR get
  *  `canEdit`, which the PATCH/DELETE routes enforce again on their own.
  *  Inactive people and service accounts are never listed. */

@@ -27,8 +27,8 @@ vi.mock("@/lib/server-access", async (importOriginal) => ({
 import { prisma } from "@/lib/db";
 import { requireUser, writeAudit, reportingManagerProblem, type SessionUser } from "@/lib/server-access";
 import { accessRole } from "@/lib/role-access";
-import { GET } from "@/app/api/team-map/route";
-import { PATCH, DELETE } from "@/app/api/team-map/[id]/route";
+import { GET } from "@/app/api/our-team/route";
+import { PATCH, DELETE } from "@/app/api/our-team/[id]/route";
 import { buildOrgTree, descendantIds, type OrgPerson } from "@/lib/org-tree";
 import type { Role } from "@/lib/role";
 
@@ -45,7 +45,7 @@ function actor(primary: Role, id = `u-${primary}`): SessionUser {
   };
 }
 const patch = (body: unknown) =>
-  new Request("http://x/api/team-map/dev-1", {
+  new Request("http://x/api/our-team/dev-1", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -65,7 +65,7 @@ beforeEach(() => {
   db.$transaction.mockResolvedValue([] as never);
 });
 
-describe("GET /api/team-map", () => {
+describe("GET /api/our-team", () => {
   it("401s a signed-out caller", async () => {
     const { NextResponse } = await import("next/server");
     vi.mocked(requireUser).mockResolvedValue(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
@@ -84,7 +84,7 @@ describe("GET /api/team-map", () => {
   });
 });
 
-describe("PATCH /api/team-map/[id] (add / change manager)", () => {
+describe("PATCH /api/our-team/[id] (add / change manager)", () => {
   it.each(["Developer", "Lead", "Coordinator", "BusinessDeveloper"] as const)("403s a %s", async (role) => {
     vi.mocked(requireUser).mockResolvedValue(actor(role));
     const res = await PATCH(patch({ managerId: "lead-1" }), params("dev-1"));
@@ -167,8 +167,8 @@ describe("reportingManagerProblem cycle check (shared with Users and Performance
   });
 });
 
-describe("DELETE /api/team-map/[id] (left the org)", () => {
-  const del = (id: string) => DELETE(new Request(`http://x/api/team-map/${id}`, { method: "DELETE" }), params(id));
+describe("DELETE /api/our-team/[id] (left the org)", () => {
+  const del = (id: string) => DELETE(new Request(`http://x/api/our-team/${id}`, { method: "DELETE" }), params(id));
 
   it.each(["Developer", "Lead", "Coordinator"] as const)("403s a %s", async (role) => {
     vi.mocked(requireUser).mockResolvedValue(actor(role));
