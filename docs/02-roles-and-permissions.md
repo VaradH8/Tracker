@@ -30,6 +30,8 @@ HR is resolved to **Coordinator** for every access check (`lib/role-access.ts`);
 | My performance | | | ✅ | ✅ | | ✅ |
 | Users | ✅ | | | ✅ | | |
 | Clients | ✅ | | | | ✅ | |
+| Team Map (view) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Team Map (edit) | ✅ | | | ✅ | | |
 | Leaves, Calendar, Notifications, Profile | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 Source of truth: `demo/lib/access.ts` (client) and the server helpers in `demo/lib/server-access.ts`.
@@ -44,6 +46,7 @@ Source of truth: `demo/lib/access.ts` (client) and the server helpers in `demo/l
 | Task files | Upload/download: can see the task, or rostered on its project. Delete: an editor or an assignee of that task, and the file must belong to that task. | `canUseTaskFiles` |
 | Someone else's time log or remark | Admin/Lead/Co-ordinator, on a project they can access. Owners can always remove their own. | route checks |
 | Users | Admin manages everyone. HR manages non-Admins, can't grant Admin, can't change their own role. | `canManageStaff`, `staffChangeRefusal` |
+| Team Map | Everyone signed in reads it; Admin and HR edit (HR never touches an Admin). Only active Admins and Leads can be a Reporting Manager, Admins have none, and nobody may report to someone in their own subtree. "Remove (left the org)" deactivates the account and moves its direct reports to the leaver's own manager, in one transaction, with an audit entry. | `canManageStaff`, `staffChangeRefusal`, `reportingManagerProblem`, `removeFromHierarchy` |
 | Performance | Reporting Manager (Admin or Lead) rates and comments; a Lead only for their reports; HR rates the HR section and downloads the Word form. | `canEditPerformance`, `canDownloadPerformance` |
 | Financials, audit | Hidden from Developers; project audit for Admin/Lead/Co-ordinator. | `canSeeProjectFinancials`, `canSeeProjectAudit` |
 | Settings, backups, email log, clients edit | Admin only. | `canManageUsers` |

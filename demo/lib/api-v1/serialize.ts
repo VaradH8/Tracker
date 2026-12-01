@@ -41,6 +41,7 @@ export const USER_SELECT = {
   isActive: true,
   isServiceAccount: true,
   capacityPerWeek: true,
+  reportingManagerId: true,
 } satisfies Prisma.UserSelect;
 
 type UserRow = Prisma.UserGetPayload<{ select: typeof USER_SELECT }>;
@@ -53,6 +54,7 @@ export function serializeUser(u: UserRow) {
     role: u.isServiceAccount ? "Service Account" : u.primaryRole,
     active: u.isActive,
     weekly_capacity_hours: u.capacityPerWeek,
+    reporting_manager_id: u.reportingManagerId,
     timezone: DEFAULT_TIMEZONE,
   };
 }
