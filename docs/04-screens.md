@@ -27,6 +27,7 @@ Every page in `demo/app/`, who reaches it, and what it is for. Colours, type, wi
 | `/performance` | Admin, Lead (own team), HR | Reviews of others |
 | `/my-performance` | Developer, Co-ordinator, HR | Own review and self-assessment |
 | `/clients`, `/clients/[id]` | Admin, BD | Clients and their projects |
+| `/our-team` | Everyone (Admin, HR edit) | Our Team: who reports to whom, read-only for most; Admin and HR add people, change managers, or remove someone who left |
 | `/leaves` | Everyone | Request, approve, see team availability |
 | `/users` | Admin, HR | People admin |
 | `/audit` | Admin | Audit log |

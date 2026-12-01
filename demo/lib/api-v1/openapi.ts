@@ -103,6 +103,7 @@ export const openapi = {
           role: { type: "string" },
           active: { type: "boolean" },
           weekly_capacity_hours: { type: "integer" },
+          reporting_manager_id: { type: ["string", "null"] },
           timezone: { type: "string" },
         },
       },

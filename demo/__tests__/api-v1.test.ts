@@ -43,6 +43,8 @@ import { __resetRateLimits } from "@/lib/rate-limit";
 import { GET as meGET } from "@/app/api/v1/auth/me/route";
 import { GET as taskGET, PATCH as taskPATCH, DELETE as taskDELETE } from "@/app/api/v1/tasks/[id]/route";
 import { POST as bulkPOST } from "@/app/api/v1/tasks/bulk-update/route";
+import { GET as usersGET } from "@/app/api/v1/users/route";
+import { GET as userGET } from "@/app/api/v1/users/[id]/route";
 import { GET as restGET } from "@/app/api/v1/[...rest]/route";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -161,6 +163,31 @@ describe("auth", () => {
     for (let i = 0; i < 60; i++) {
       expect((await meGET(req("GET", "/auth/me"), ctx({}))).status).toBe(200);
     }
+  });
+});
+
+describe("users carry their Reporting Manager", () => {
+  const row = (managerId: string | null) => ({
+    id: "u-1", name: "Dev One", email: "d@x.com", primaryRole: "Developer",
+    isActive: true, isServiceAccount: false, capacityPerWeek: 40, reportingManagerId: managerId,
+  });
+  beforeEach(() => {
+    db.apiToken.findUnique.mockResolvedValue(tokenRow());
+    db.user.count = vi.fn().mockResolvedValue(2);
+  });
+
+  it("GET /users has reporting_manager_id (id or null)", async () => {
+    db.user.findMany.mockResolvedValue([row("lead-1"), row(null)]);
+    const res = await usersGET(req("GET", "/users"), ctx({}));
+    const body = await res.json();
+    expect(body.items.map((u: { reporting_manager_id: unknown }) => u.reporting_manager_id)).toEqual(["lead-1", null]);
+  });
+
+  it("GET /users/{id} has reporting_manager_id", async () => {
+    db.user.findUnique.mockImplementation(async (a: { where: { id?: string } }) =>
+      a.where.id === "u-1" ? row("lead-1") : tokenRow().user);
+    const res = await userGET(req("GET", "/users/u-1"), ctx({ id: "u-1" }));
+    expect((await res.json()).reporting_manager_id).toBe("lead-1");
   });
 });
 

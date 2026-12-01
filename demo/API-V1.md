@@ -62,6 +62,7 @@ project is `Active` and gets a `project.create` audit entry.
 | --- | --- | --- |
 | user `id` | `User.id` | **String** (cuid), not int |
 | `weekly_capacity_hours` | `User.capacityPerWeek` | default 40 |
+| `reporting_manager_id` | `User.reportingManagerId` | The manager's user `id` (string), or `null` (Admins and unplaced people). Present on `/users`, `/users/{id}` and `/auth/me`. |
 | `timezone` | — | Constant `Asia/Kolkata` (`API_V1_DEFAULT_TIMEZONE`) |
 | `role` | `User.primaryRole` | Admin, Lead, Coordinator, HR, BusinessDeveloper, Developer |
 | project `key` | `Project.key` (new) | Falls back to `P<id>` until set |

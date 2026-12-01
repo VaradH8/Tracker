@@ -24,6 +24,7 @@ import {
   CalendarRange,
   ClipboardCheck,
   UserCheck,
+  Network,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Logo } from "./Logo";
@@ -58,6 +59,7 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/engagement", label: "Engagement", Icon: CalendarRange },
     { href: "/performance", label: "Performance", Icon: ClipboardCheck },
     { href: "/users", label: "Users", Icon: Users },
+    { href: "/our-team", label: "Our Team", Icon: Network },
     { href: "/audit", label: "Audit log", Icon: ScrollText },
     { href: "/settings", label: "Settings", Icon: Settings },
   ],
@@ -71,6 +73,7 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/resources", label: "Resources", Icon: Users },
     { href: "/engagement", label: "Engagement", Icon: CalendarRange },
     { href: "/performance", label: "Performance", Icon: ClipboardCheck },
+    { href: "/our-team", label: "Our Team", Icon: Network },
     { href: "/leaves", label: "Leaves", Icon: CalendarCheck },
   ],
   Coordinator: [
@@ -83,6 +86,7 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/resources", label: "Resources", Icon: Users },
     { href: "/engagement", label: "Engagement", Icon: CalendarRange },
     { href: "/my-performance", label: "My Performance", Icon: UserCheck },
+    { href: "/our-team", label: "Our Team", Icon: Network },
     { href: "/leaves", label: "Leaves", Icon: CalendarCheck },
   ],
   // The Co-ordinator's sidebar plus Performance (every review, and the
@@ -100,12 +104,14 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/performance", label: "Performance", Icon: ClipboardCheck },
     { href: "/my-performance", label: "My Performance", Icon: UserCheck },
     { href: "/users", label: "Users", Icon: Users },
+    { href: "/our-team", label: "Our Team", Icon: Network },
     { href: "/leaves", label: "Leaves", Icon: CalendarCheck },
   ],
   BusinessDeveloper: [
     { href: "/projects", label: "Projects", Icon: FolderKanban },
     { href: "/clients", label: "Clients", Icon: Briefcase },
     { href: "/calendar", label: "Calendar", Icon: CalendarClock },
+    { href: "/our-team", label: "Our Team", Icon: Network },
     { href: "/leaves", label: "Leaves", Icon: CalendarCheck },
   ],
   Developer: [
@@ -114,6 +120,7 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/sprints", label: "Sprints", Icon: Repeat },
     { href: "/my-performance", label: "My Performance", Icon: UserCheck },
     { href: "/calendar", label: "Calendar", Icon: CalendarClock },
+    { href: "/our-team", label: "Our Team", Icon: Network },
     { href: "/leaves", label: "Leaves", Icon: CalendarCheck },
   ],
 };

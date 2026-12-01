@@ -123,6 +123,18 @@ export async function reportingManagerProblem(
       select: { primaryRole: true, isAdmin: true },
     });
     if (employee && isAdminAccount(employee)) return "Admins head the organisation and have no Reporting Manager.";
+    // No loops: walk up from the proposed manager; if the employee is on
+    // the way, the manager sits in the employee's own subtree.
+    const seen = new Set<string>([managerId]);
+    let cursor: string | null | undefined = (
+      await prisma.user.findUnique({ where: { id: managerId }, select: { reportingManagerId: true } })
+    )?.reportingManagerId;
+    while (cursor && !seen.has(cursor)) {
+      if (cursor === employeeId) return "That would make a loop: they already sit above that manager in the reporting line.";
+      seen.add(cursor);
+      cursor = (await prisma.user.findUnique({ where: { id: cursor }, select: { reportingManagerId: true } }))
+        ?.reportingManagerId;
+    }
   }
   return null;
 }
