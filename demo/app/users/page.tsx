@@ -187,13 +187,12 @@ export default function UsersPage() {
                       </select>
                     </td>
                     <td className="py-3 px-3">
-                      {isAdminAccount(u) ? (
-                        <span className="text-ink-400">—</span>
-                      ) : (
-                        managerName(u.reportingManagerId) || (
+                      {managerName(u.reportingManagerId) ||
+                        (isAdminAccount(u) ? (
+                          <span className="text-ink-400">—</span>
+                        ) : (
                           <span className="text-ink-400">Admins &amp; Leads</span>
-                        )
-                      )}
+                        ))}
                     </td>
                     <td className="py-3 px-3 text-ink-500">
                       {u.lastLogin ?? "never"}
@@ -497,13 +496,11 @@ function AddUserModal({
         ))}
       </select>
 
-      {role !== "Admin" && (
-        <ReportingManagerField
-          value={reportingManagerId}
-          onChange={setReportingManagerId}
-          managers={managers}
-        />
-      )}
+      <ReportingManagerField
+        value={reportingManagerId}
+        onChange={setReportingManagerId}
+        managers={role === "Admin" ? managers.filter(isAdminAccount) : managers}
+      />
 
       <label htmlFor="users-initial-password" className="block text-xs font-medium text-ink-700 mb-1.5">
         Initial password
@@ -536,7 +533,7 @@ function AddUserModal({
               email: email.trim(),
               role,
               password,
-              reportingManagerId: role === "Admin" ? null : reportingManagerId || null,
+              reportingManagerId: reportingManagerId || null,
             })
           }
           disabled={!name.trim() || !email.trim() || password.length < 6}
@@ -654,13 +651,13 @@ function EditUserModal({
         </div>
       </div>
 
-      {!isAdminAccount(account) && (
-        <ReportingManagerField
-          value={reportingManagerId}
-          onChange={setReportingManagerId}
-          managers={managers}
-        />
-      )}
+      <ReportingManagerField
+        value={reportingManagerId}
+        onChange={setReportingManagerId}
+        managers={(isAdminAccount(account) ? managers.filter(isAdminAccount) : managers).filter(
+          (m) => m.id !== account.id,
+        )}
+      />
 
       <div className="grid grid-cols-2 gap-3 mb-6">
         {canSetRate && (
@@ -722,7 +719,7 @@ function EditUserModal({
               ...(canSetRate ? { hourlyRate: Number(hourlyRate) || 0 } : {}),
               ...(canSetRate && !isAdminAccount(account) ? { canAssignAnyone } : {}),
               capacityPerWeek: Number(capacityPerWeek) || 40,
-              reportingManagerId: isAdminAccount(account) ? null : reportingManagerId || null,
+              reportingManagerId: reportingManagerId || null,
             })
           }
           disabled={!name.trim() || !email.trim()}
@@ -799,7 +796,7 @@ function ResetPasswordModal({
   );
 }
 
-/** Admins head the organisation and report to no one. */
+/** Admins head the organisation; one may report only to another Admin. */
 function isAdminAccount(a: Account): boolean {
   return a.role === "Admin" || !!a.isAdmin;
 }

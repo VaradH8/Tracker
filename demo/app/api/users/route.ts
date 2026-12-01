@@ -64,12 +64,10 @@ export async function POST(req: Request) {
   const role = ROLES.includes(roleInput) ? roleInput : "Developer";
   const refusal = staffChangeRefusal(me, null, role);
   if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
-  // Admins head the organisation, so they never get a Reporting Manager.
+  // An Admin may report to another Admin (checked below), never to a Lead.
   const reportingManagerId =
-    role !== "Admin" && typeof body.reportingManagerId === "string" && body.reportingManagerId
-      ? body.reportingManagerId
-      : null;
-  const managerProblem = await reportingManagerProblem(reportingManagerId, null);
+    typeof body.reportingManagerId === "string" && body.reportingManagerId ? body.reportingManagerId : null;
+  const managerProblem = await reportingManagerProblem(reportingManagerId, null, role);
   if (managerProblem) return NextResponse.json({ error: managerProblem }, { status: 400 });
   const result = await createAccount({ name, email, role, password });
   if (!result.ok) {
