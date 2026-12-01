@@ -173,12 +173,18 @@ export async function PATCH(
   }
   if (isStaffManager && (typeof body.reportingManagerId === "string" || body.reportingManagerId === null)) {
     const managerId = body.reportingManagerId || null;
-    const problem = await reportingManagerProblem(managerId, id);
+    const problem = await reportingManagerProblem(managerId, id, data.primaryRole);
     if (problem) return NextResponse.json({ error: problem }, { status: 400 });
     data.reportingManagerId = managerId;
   }
-  // Admins report to no one: making someone an Admin ends their reporting line.
-  if (data.primaryRole === "Admin") data.reportingManagerId = null;
+  // An Admin reports only to another Admin: promoting someone whose manager
+  // is a Lead ends that reporting line instead of leaving it invalid.
+  if (data.primaryRole === "Admin" && data.reportingManagerId === undefined) {
+    const current = await prisma.user.findUnique({ where: { id }, select: { reportingManagerId: true } });
+    if (current?.reportingManagerId && (await reportingManagerProblem(current.reportingManagerId, id, "Admin"))) {
+      data.reportingManagerId = null;
+    }
+  }
 
   if (Object.keys(data).length === 0) {
     return NextResponse.json({ error: "Nothing to update." }, { status: 400 });

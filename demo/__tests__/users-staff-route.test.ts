@@ -150,7 +150,7 @@ describe("Users — editing", () => {
     expect((await res.json()).user.reportingManagerId).toBe("lead-1");
   });
 
-  it("refuses a Reporting Manager for an Admin — they head the organisation", async () => {
+  it("refuses a Lead as an Admin's Reporting Manager", async () => {
     vi.mocked(requireUser).mockResolvedValue(actor("Admin"));
     vi.mocked(prisma.user.findUnique)
       .mockResolvedValueOnce(LEAD as never) // the manager check
@@ -160,14 +160,43 @@ describe("Users — editing", () => {
     expect(prisma.user.update).not.toHaveBeenCalled();
   });
 
-  it("making someone an Admin ends their reporting line", async () => {
+  // Lookups by id, so the order of the route's queries doesn't matter.
+  const people = (managerOfDev: string) => (args: unknown) => {
+    const id = (args as { where: { id: string } }).where.id;
+    const rows: Record<string, unknown> = {
+      "dev-1": { id: "dev-1", primaryRole: "Developer", isAdmin: false, isActive: true, reportingManagerId: managerOfDev },
+      "lead-1": { id: "lead-1", primaryRole: "Lead", isAdmin: false, isActive: true, reportingManagerId: "adm-1" },
+      "adm-1": { id: "adm-1", primaryRole: "Admin", isAdmin: true, isActive: true, reportingManagerId: null },
+      "adm-2": { id: "adm-2", primaryRole: "Admin", isAdmin: true, isActive: true, reportingManagerId: null },
+    };
+    return Promise.resolve(rows[id] ?? null) as never;
+  };
+
+  it("making someone an Admin ends a reporting line to a Lead", async () => {
     vi.mocked(requireUser).mockResolvedValue(actor("Admin"));
+    vi.mocked(prisma.user.findUnique).mockImplementation(people("lead-1") as never);
     const res = await PATCH(json("PATCH", { role: "Admin" }), params("dev-1"));
     expect(res.status).toBe(200);
     expect(vi.mocked(prisma.user.update).mock.calls[0][0].data).toMatchObject({
       primaryRole: "Admin",
       reportingManagerId: null,
     });
+  });
+
+  it("making someone an Admin keeps a reporting line to another Admin", async () => {
+    vi.mocked(requireUser).mockResolvedValue(actor("Admin"));
+    vi.mocked(prisma.user.findUnique).mockImplementation(people("adm-1") as never);
+    const res = await PATCH(json("PATCH", { role: "Admin" }), params("dev-1"));
+    expect(res.status).toBe(200);
+    expect(vi.mocked(prisma.user.update).mock.calls[0][0].data).not.toHaveProperty("reportingManagerId");
+  });
+
+  it("lets an Admin report to another Admin", async () => {
+    vi.mocked(requireUser).mockResolvedValue(actor("Admin"));
+    vi.mocked(prisma.user.findUnique).mockImplementation(people("") as never);
+    const res = await PATCH(json("PATCH", { reportingManagerId: "adm-2" }), params("adm-1"));
+    expect(res.status).toBe(200);
+    expect(vi.mocked(prisma.user.update).mock.calls[0][0].data).toMatchObject({ reportingManagerId: "adm-2" });
   });
 
   it("clears a Reporting Manager with null", async () => {

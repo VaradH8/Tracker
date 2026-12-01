@@ -2,9 +2,10 @@
  * The reporting-line tree (Our Team page), as pure functions so the
  * server route, the page and the tests all agree on its shape.
  *
- * Roots are Admins (they head the organisation) and Leads with no active
- * Reporting Manager (they head a branch). Everyone else with no active
- * manager is "not placed yet". Inactive people never appear.
+ * Roots are Admins and Leads with no active Reporting Manager (they head
+ * the organisation or a branch); an Admin may report to another Admin.
+ * Everyone else with no active manager is "not placed yet". Inactive
+ * people never appear.
  */
 
 export type OrgPerson = {
@@ -27,7 +28,9 @@ export function buildOrgTree(people: OrgPerson[]): OrgTree {
   const childrenOf = new Map<string, OrgPerson[]>();
   const isHead = (p: OrgPerson) => p.role === "Admin";
   const hasManager = (p: OrgPerson) =>
-    !isHead(p) && !!p.managerId && p.managerId !== p.id && byId.has(p.managerId);
+    !!p.managerId && p.managerId !== p.id && byId.has(p.managerId) &&
+    // An Admin under a non-Admin (old data) heads their own branch instead.
+    (!isHead(p) || isHead(byId.get(p.managerId) as OrgPerson));
 
   for (const p of people) {
     if (!hasManager(p)) continue;

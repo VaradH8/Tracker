@@ -98,17 +98,20 @@ export function canBeReportingManager(u: {
   );
 }
 
-/** Admins head the organisation: they report to no one, so an Admin
- *  account never has a Reporting Manager (Users shows "—"). */
+/** Admins head the organisation. An Admin may still report to another
+ *  Admin (e.g. a director to the CEO), but never to a Lead. */
 export function isAdminAccount(u: { primaryRole: string; isAdmin: boolean }): boolean {
   return u.isAdmin || u.primaryRole === "Admin";
 }
 
 /** Why `managerId` can't be `employeeId`'s Reporting Manager, or null if
- *  it can. Empty / null means "none" and is always fine. */
+ *  it can. Empty / null means "none" and is always fine. An Admin may only
+ *  report to another Admin. `asRole` is the employee's role when it is set
+ *  in the same request, or for an account that doesn't exist yet. */
 export async function reportingManagerProblem(
   managerId: string | null | undefined,
   employeeId: string | null,
+  asRole?: string,
 ): Promise<string | null> {
   if (!managerId) return null;
   if (employeeId && managerId === employeeId) return "A person can't be their own Reporting Manager.";
@@ -117,12 +120,15 @@ export async function reportingManagerProblem(
     select: { primaryRole: true, isAdmin: true, isActive: true },
   });
   if (!manager || !canBeReportingManager(manager)) return "Reporting Manager must be an active Admin or Lead.";
+  const adminOnly = "An Admin can only report to another Admin.";
+  if (!employeeId && asRole === "Admin" && !isAdminAccount(manager)) return adminOnly;
   if (employeeId) {
     const employee = await prisma.user.findUnique({
       where: { id: employeeId },
       select: { primaryRole: true, isAdmin: true },
     });
-    if (employee && isAdminAccount(employee)) return "Admins head the organisation and have no Reporting Manager.";
+    const employeeIsAdmin = asRole !== undefined ? asRole === "Admin" : !!employee && isAdminAccount(employee);
+    if (employeeIsAdmin && !isAdminAccount(manager)) return adminOnly;
     // No loops: walk up from the proposed manager; if the employee is on
     // the way, the manager sits in the employee's own subtree.
     const seen = new Set<string>([managerId]);

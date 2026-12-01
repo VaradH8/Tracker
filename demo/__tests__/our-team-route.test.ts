@@ -274,4 +274,31 @@ describe("tree building", () => {
   it("finds a subtree", () => {
     expect([...descendantIds(people, "adm")].sort()).toEqual(["dev", "lead"]);
   });
+
+  it("puts an Admin under the Admin they report to, but never under a Lead", () => {
+    const t = buildOrgTree([
+      P("director", "Admin", null),
+      P("vp", "Admin", "director"),
+      P("lead", "Lead", "vp"),
+      P("odd-admin", "Admin", "lead"), // old data: an Admin under a Lead heads their own branch
+    ]);
+    expect(t.roots.map((r) => r.id)).toEqual(["director", "odd-admin"]);
+    expect(t.roots[0].reports.map((r) => r.id)).toEqual(["vp"]);
+    expect(t.roots[0].totalReports).toBe(2);
+  });
+});
+
+describe("reportingManagerProblem for Admins", () => {
+  it("accepts an Admin over an Admin and refuses a Lead, also for a new account", async () => {
+    const rows: Record<string, unknown> = {
+      "adm-1": { primaryRole: "Admin", isAdmin: true, isActive: true, reportingManagerId: null },
+      "adm-2": { primaryRole: "Admin", isAdmin: true, isActive: true, reportingManagerId: null },
+      "lead-1": { primaryRole: "Lead", isAdmin: false, isActive: true, reportingManagerId: null },
+    };
+    db.user.findUnique.mockImplementation(((a: { where: { id: string } }) => Promise.resolve(rows[a.where.id] ?? null)) as never);
+    expect(await reportingManagerProblem("adm-2", "adm-1")).toBeNull();
+    expect(await reportingManagerProblem("lead-1", "adm-1")).toMatch(/only report to another Admin/);
+    expect(await reportingManagerProblem("lead-1", null, "Admin")).toMatch(/only report to another Admin/);
+    expect(await reportingManagerProblem("adm-2", null, "Admin")).toBeNull();
+  });
 });

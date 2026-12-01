@@ -329,11 +329,9 @@ function TreeNode({
         )}
         {canEdit && (
           <div className="mt-2 flex justify-center gap-1">
-            {!head && (
-              <IconButton label={`Change manager for ${node.name}`} onClick={() => onMove(node)}>
-                <ArrowLeftRight size={14} aria-hidden="true" />
-              </IconButton>
-            )}
+            <IconButton label={`Change manager for ${node.name}`} onClick={() => onMove(node)}>
+              <ArrowLeftRight size={14} aria-hidden="true" />
+            </IconButton>
             <IconButton label={`Remove ${node.name} (left the org)`} onClick={() => onRemove(node)} danger>
               <UserMinus size={14} aria-hidden="true" />
             </IconButton>
@@ -378,10 +376,13 @@ function PlaceDialog({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // Managers: active Admins and Leads, never the person or anyone below them.
+  // Managers: active Admins and Leads (only Admins for an Admin), never the
+  // person or anyone below them.
   const blocked = useMemo(() => (personId ? descendantIds(people, personId) : new Set<string>()), [people, personId]);
+  const personIsAdmin = people.find((p) => p.id === personId)?.role === "Admin";
   const managers = people.filter(
-    (p) => (p.role === "Admin" || p.role === "Lead") && p.id !== personId && !blocked.has(p.id),
+    (p) =>
+      (p.role === "Admin" || (!personIsAdmin && p.role === "Lead")) && p.id !== personId && !blocked.has(p.id),
   );
 
   async function save() {
