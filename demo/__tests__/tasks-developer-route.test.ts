@@ -12,7 +12,6 @@ vi.mock("@/lib/server-access", () => ({
   visibleProjectIds: vi.fn(),
   rosteredProjectIds: vi.fn(),
   canCreateProjectTasks: vi.fn(),
-  assigneesOutsideProject: vi.fn(),
   userByFirstName: vi.fn(),
   notifyUser: vi.fn(),
   writeAudit: vi.fn(),
@@ -37,7 +36,6 @@ vi.mock("next/headers", () => ({
 
 import { prisma } from "@/lib/db";
 import {
-  assigneesOutsideProject,
   canCreateProjectTasks,
   requireUser,
   rosteredProjectIds,
@@ -93,7 +91,6 @@ beforeEach(() => {
   vi.mocked(visibleProjectIds).mockReset();
   vi.mocked(rosteredProjectIds).mockReset();
   vi.mocked(canCreateProjectTasks).mockReset();
-  vi.mocked(assigneesOutsideProject).mockReset();
   vi.mocked(userByFirstName).mockReset();
   vi.mocked(prisma.task.findMany).mockReset();
   vi.mocked(prisma.task.create).mockReset();
@@ -118,7 +115,6 @@ describe("POST /api/tasks — a Developer raising work", () => {
       id: "u-Developer",
       name: "Dev Person",
     } as never);
-    vi.mocked(assigneesOutsideProject).mockResolvedValue([]);
     const res = await tasksPOST(
       postReq({ title: "New work", projectId: 7, assignees: ["Dev"] }),
     );
@@ -136,7 +132,6 @@ describe("POST /api/tasks — a Developer raising work", () => {
       id: "u-teammate",
       name: "Team Mate",
     } as never);
-    vi.mocked(assigneesOutsideProject).mockResolvedValue([]);
     const res = await tasksPOST(
       postReq({ title: "New work", projectId: 7, assignees: ["Team"] }),
     );
@@ -148,31 +143,12 @@ describe("POST /api/tasks — a Developer raising work", () => {
     expect(data.assignees).toEqual({ create: [{ userId: "u-teammate" }] });
   });
 
-  it("403 assigning somebody who is not on the project", async () => {
-    vi.mocked(canCreateProjectTasks).mockResolvedValue(true);
-    vi.mocked(userByFirstName).mockResolvedValue({
-      id: "u-stranger",
-      name: "Out Sider",
-    } as never);
-    vi.mocked(assigneesOutsideProject).mockResolvedValue(["u-stranger"]);
-    const res = await tasksPOST(
-      postReq({ title: "New work", projectId: 7, assignees: ["Out"] }),
-    );
-    expect(res.status).toBe(403);
-    expect(prisma.task.create).not.toHaveBeenCalled();
-  });
-
-  it("201 assigning anyone, Admins included, once allowed to assign to anyone", async () => {
-    vi.mocked(requireUser).mockResolvedValue({
-      ...actor("Developer"),
-      canAssignAnyone: true,
-    });
+  it("201 assigning anyone, an Admin outside the project included", async () => {
     vi.mocked(canCreateProjectTasks).mockResolvedValue(true);
     vi.mocked(userByFirstName).mockResolvedValue({
       id: "u-admin",
       name: "Ad Min",
     } as never);
-    vi.mocked(assigneesOutsideProject).mockResolvedValue(["u-admin"]);
     const res = await tasksPOST(
       postReq({ title: "New work", projectId: 7, assignees: ["Ad"] }),
     );
@@ -186,7 +162,6 @@ describe("POST /api/tasks — a Developer raising work", () => {
 
   it("is always the responsible owner — cannot pin it on someone else", async () => {
     vi.mocked(canCreateProjectTasks).mockResolvedValue(true);
-    vi.mocked(assigneesOutsideProject).mockResolvedValue([]);
     await tasksPOST(
       postReq({ title: "New work", projectId: 7, responsible: "Lead" }),
     );
@@ -220,17 +195,6 @@ describe("POST /api/tasks — oversight roles are unchanged", () => {
       unknown
     >;
     expect(data.responsibleId).toBe("u-Lead");
-  });
-
-  it("a Coordinator's assignees are not confined to the project roster", async () => {
-    vi.mocked(userByFirstName).mockResolvedValue({
-      id: "u-anyone",
-      name: "Any One",
-    } as never);
-    await tasksPOST(
-      postReq({ title: "New work", projectId: 7, assignees: ["Any"] }),
-    );
-    expect(assigneesOutsideProject).not.toHaveBeenCalled();
   });
 });
 

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import {
-  assigneesOutsideProject,
   canCreateProjectTasks,
   forkableTasksFilter,
   notifyUser,
@@ -111,24 +110,11 @@ export async function POST(req: Request) {
     (u): u is NonNullable<typeof u> => u !== null,
   );
 
-  // A Developer may only hand work to the project's own roster, and is
+  // Whoever may create a task here may give it to any active person,
+  // Admins and people outside the project included. A Developer is still
   // always the responsible owner of what they raise — they cannot pin
-  // accountability on somebody else. Oversight roles keep their existing
-  // freedom to assign and to name a different responsible owner, as does
-  // anyone an Admin has allowed to assign to anyone.
-  if (user.role === "Developer" && !user.canAssignAnyone) {
-    const outside = await assigneesOutsideProject(
-      projectId,
-      validAssignees.map((u) => u.id),
-    );
-    if (outside.length) {
-      return NextResponse.json(
-        { error: "You can only assign people who are on this project." },
-        { status: 403 },
-      );
-    }
-  }
-
+  // accountability on somebody else. Oversight roles may name a different
+  // responsible owner.
   const responsibleFirst = body.responsible ? String(body.responsible) : null;
   const responsibleUser =
     user.role === "Developer"
