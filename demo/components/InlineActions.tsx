@@ -22,6 +22,7 @@ import {
   type Task,
 } from "@/lib/mock";
 import { labelOf, useAccounts } from "@/lib/account-store";
+import { projectRosterNames, useProjects } from "@/lib/projects-store";
 
 const STATUSES: Status[] = [
   "To Do",
@@ -259,10 +260,13 @@ export function AssigneePicker({
   selected,
   onToggle,
   readOnly,
+  projectId,
 }: {
   selected: string[];
   onToggle: (name: string) => void;
   readOnly?: boolean;
+  /** The task's project: only people on its roster are offered. */
+  projectId: number;
 }) {
   if (readOnly) {
     return (
@@ -303,7 +307,9 @@ export function AssigneePicker({
         </div>
       )}
     >
-      {() => <AssigneeMenu selected={selected} onToggle={onToggle} />}
+      {() => (
+        <AssigneeMenu selected={selected} onToggle={onToggle} projectId={projectId} />
+      )}
     </Popover>
   );
 }
@@ -311,20 +317,27 @@ export function AssigneePicker({
 function AssigneeMenu({
   selected,
   onToggle,
+  projectId,
 }: {
   selected: string[];
   onToggle: (name: string) => void;
+  projectId: number;
 }) {
   const [q, setQ] = useState("");
   const { accounts, current } = useAccounts();
-  // Anyone may be given a task: every active person is listed, Admins
-  // and Leads included. A Co-ordinator is listed first, since taking a
-  // task on themselves is how they track their own work. Anyone already
-  // on the task stays listed even if deactivated, so they can still be
-  // taken off.
+  const { projectById } = useProjects();
+  // Only people on the task's project are listed, whatever their role
+  // (an Admin on the roster included). A Co-ordinator is listed first,
+  // since taking a task on themselves is how they track their own work.
+  // Anyone already on the task stays listed even if they have left the
+  // project or been deactivated, so they can still be taken off.
+  const roster = new Set(projectRosterNames(projectById(projectId)));
   const selfId = current?.role === "Coordinator" ? current.id : null;
   const people = accounts
-    .filter((a) => a.active || selected.includes(labelOf(a)))
+    .filter(
+      (a) =>
+        (a.active && roster.has(labelOf(a))) || selected.includes(labelOf(a)),
+    )
     .filter((a) => a.name.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => Number(b.id === selfId) - Number(a.id === selfId));
 
@@ -349,7 +362,7 @@ function AssigneeMenu({
       <ul className="text-sm max-h-56 overflow-y-auto py-1">
         {people.length === 0 && (
           <li className="px-3 py-2 text-xs text-ink-400 italic">
-            No developers match.
+            No one on this project matches.
           </li>
         )}
         {people.map((a, i) => {

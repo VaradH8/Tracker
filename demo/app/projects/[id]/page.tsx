@@ -35,6 +35,7 @@ import { useTasks } from "@/lib/tasks-store";
 import {
   useProjects,
   type ProjectMemberRole,
+  projectRosterNames,
 } from "@/lib/projects-store";
 import { useRole, landingFor, candidatesForProjectRole } from "@/lib/role";
 import { labelOf, useAccounts, useMyFirstName } from "@/lib/account-store";
@@ -151,20 +152,9 @@ export default function ProjectDetailPage({
   // the Lead/Co-ordinator then assign developers to those tasks.
   const canManageTeam =
     role === "Admin" || role === "Lead" || role === "Coordinator";
-  // The project's own roster, first names, deduped. Only decides whether
-  // a Developer may raise tasks here, not who a task can be given to.
-  const projectRoster = useMemo(
-    () =>
-      Array.from(
-        new Set([
-          ...(project?.leads ?? []),
-          ...(project?.coordinators ?? []),
-          ...(project?.developers ?? []),
-          ...(project?.bds ?? []),
-        ]),
-      ),
-    [project],
-  );
+  // The project's own roster: who a task here may be given to, and
+  // whether a Developer may raise tasks here at all.
+  const projectRoster = useMemo(() => projectRosterNames(project), [project]);
   // A Developer rostered on this project raises their own work rather than
   // waiting for a Lead to enter it, and may hand it to a teammate on the
   // same project. They still can't manage the roster or edit others' tasks.
@@ -828,6 +818,7 @@ export default function ProjectDetailPage({
         <CreateTaskModal
           projectName={project.name}
           canAssign={canManageTeam || role === "Developer"}
+          roster={projectRoster}
           onClose={() => setCreateOpen(false)}
           onCreate={async (input) => {
             setCreateOpen(false);
@@ -1163,11 +1154,14 @@ function EditProjectModal({
 function CreateTaskModal({
   projectName,
   canAssign,
+  roster,
   onClose,
   onCreate,
 }: {
   projectName: string;
   canAssign: boolean;
+  /** Names on the project's roster — the only people a task can go to. */
+  roster: string[];
   onClose: () => void;
   onCreate: (input: {
     title: string;
@@ -1181,16 +1175,24 @@ function CreateTaskModal({
   }) => void;
 }) {
   const { accounts, current } = useAccounts();
-  // Anyone may be given a task: every active person is offered, Admins
-  // and Leads included. A Co-ordinator is listed first, since giving a
-  // task to themselves is how they track their own work on My Tasks.
+  // Only people on this project are offered, whatever their role (an
+  // Admin on the roster included). A Co-ordinator who is on it is listed
+  // first, since giving a task to themselves is how they track their own
+  // work on My Tasks.
+  const onProject = new Set(roster);
   const everyone = Array.from(
-    new Set(accounts.filter((a) => a.active).map((a) => labelOf(a))),
+    new Set(
+      accounts
+        .filter((a) => a.active)
+        .map((a) => labelOf(a))
+        .filter((n) => onProject.has(n)),
+    ),
   );
   const self = current?.role === "Coordinator" ? labelOf(current) : null;
-  const candidates = self
-    ? [self, ...everyone.filter((n) => n !== self)]
-    : everyone;
+  const candidates =
+    self && everyone.includes(self)
+      ? [self, ...everyone.filter((n) => n !== self)]
+      : everyone;
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<Status>("To Do");
@@ -1321,7 +1323,7 @@ function CreateTaskModal({
         <>
           <p id="projects-detail-assign-to" className="block text-xs font-medium text-ink-700 mb-1.5">
             Assign to <span className="text-brand-redText">*</span>{" "}
-            <span className="text-ink-400 font-normal">(anyone)</span>
+            <span className="text-ink-400 font-normal">(people on this project)</span>
           </p>
           <div
             role="group"
@@ -1330,7 +1332,7 @@ function CreateTaskModal({
           >
             {candidates.length === 0 ? (
               <p className="text-xs text-ink-400 italic p-3">
-                No one available.
+                No one is on this project yet. Add people to its team first.
               </p>
             ) : (
               <div className="flex flex-wrap gap-1.5 p-2">

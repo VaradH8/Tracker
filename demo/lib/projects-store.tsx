@@ -34,6 +34,21 @@ type ProjectRolePatch = {
   bds?: string[];
 };
 
+/** Names of everyone on a project's roster, whatever their role there.
+ *  This is who a task on the project may be given to; the server enforces
+ *  the same rule (assigneesOutsideProject). */
+export function projectRosterNames(project: Project | undefined): string[] {
+  if (!project) return [];
+  return Array.from(
+    new Set([
+      ...(project.leads ?? []),
+      ...(project.coordinators ?? []),
+      ...(project.developers ?? []),
+      ...(project.bds ?? []),
+    ]),
+  );
+}
+
 export type ProjectMemberRole = "Lead" | "Coordinator" | "Developer" | "BD";
 
 type CreateClientInput = {

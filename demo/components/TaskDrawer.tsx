@@ -52,6 +52,7 @@ import { useToast } from "./Toast";
 import { useConfirm } from "./ConfirmDialog";
 import { useProjects } from "@/lib/projects-store";
 import { useNotifications } from "@/lib/notifications-store";
+import { taskLink } from "@/lib/task-link";
 
 // The editor is loaded with the drawer's first open, not with every page:
 // the drawer is mounted app-wide. It takes a moment
@@ -309,6 +310,25 @@ export function TaskDrawer({
               onChange={() => store.toggleImportant(task.id)}
               readOnly={!canEdit}
             />
+            <button
+              onClick={async () => {
+                // The Clipboard API is missing on plain-http pages and can
+                // be refused; say so rather than claim the copy worked.
+                try {
+                  await navigator.clipboard.writeText(
+                    taskLink(window.location.origin, task.id),
+                  );
+                  toast.show("Link copied. Paste it anywhere.");
+                } catch {
+                  toast.show("Couldn't copy the link in this browser.", "error");
+                }
+              }}
+              className="tap-target p-1.5 rounded text-ink-400 hover:text-brand-blueText hover:bg-ink-100"
+              aria-label="Copy link to this task"
+              title="Copy link to this task"
+            >
+              <Link2 size={16} />
+            </button>
             {canDelete && (
               <button
                 onClick={async () => {
@@ -558,6 +578,7 @@ export function TaskDrawer({
             <div className="flex items-center gap-2">
               <AssigneePicker
                 selected={task.assignees}
+                projectId={task.projectId}
                 onToggle={reassign}
                 readOnly={!canEdit}
               />

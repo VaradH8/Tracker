@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import {
+  assigneesOutsideProject,
   canAccessProject,
   canEditTasks,
   requireUser,
@@ -63,6 +64,15 @@ export async function POST(
     (action === "add" && !existing) ||
     (action === "toggle" && !existing)
   ) {
+    // Adding is held to the project's roster; taking someone off above is
+    // not, so a person who has since left the project can still be removed.
+    const outside = await assigneesOutsideProject(task.projectId, [target.id]);
+    if (outside.length) {
+      return NextResponse.json(
+        { error: "You can only assign people who are on this project." },
+        { status: 403 },
+      );
+    }
     await prisma.taskAssignee.create({
       data: { taskId, userId: target.id },
     });
