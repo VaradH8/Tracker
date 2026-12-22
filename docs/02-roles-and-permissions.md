@@ -42,7 +42,7 @@ Source of truth: `demo/lib/access.ts` (client) and the server helpers in `demo/l
 | --- | --- | --- |
 | Projects | Admin sees all. Co-ordinators see projects they co-ordinate or lead. Everyone else sees projects they are rostered on, or have a task on (a Lead also via their team). | `visibleProjectIds`, `canAccessProject` |
 | Tasks | Admin and Co-ordinator see every task in their projects; a Lead sees their team's; others see tasks assigned to them or that they are responsible for; anyone rostered as Lead/Co-ordinator on a project sees all of its tasks. | `taskVisibilityFilter`, `canSeeTask` |
-| Creating tasks | Admin/Lead/Co-ordinator, project Lead/Co-ordinators, and BD/Developers rostered on the project (whoever creates or reassigns a task may give it to any active person, Admins included). | `canCreateProjectTasks` |
+| Creating tasks | Admin/Lead/Co-ordinator, project Lead/Co-ordinators, and BD/Developers rostered on the project (a task can only be given to people on that project's roster, whatever their role — Admins included; enforced by `assigneesOutsideProject`). | `canCreateProjectTasks` |
 | Task files | Upload/download: can see the task, or rostered on its project. Delete: an editor or an assignee of that task, and the file must belong to that task. | `canUseTaskFiles` |
 | Someone else's time log or remark | Admin/Lead/Co-ordinator, on a project they can access. Owners can always remove their own. | route checks |
 | Users | Admin manages everyone. HR manages non-Admins, can't grant Admin, can't change their own role. | `canManageStaff`, `staffChangeRefusal` |

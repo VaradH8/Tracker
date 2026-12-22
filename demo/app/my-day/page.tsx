@@ -30,7 +30,7 @@ import {
   todayISO,
   type Task,
 } from "@/lib/mock";
-import { useProjects } from "@/lib/projects-store";
+import { projectRosterNames, useProjects } from "@/lib/projects-store";
 import { ROLE_LABELS, useRole } from "@/lib/role";
 import { labelOf, useAccounts, useMyFirstName } from "@/lib/account-store";
 import { useTasks } from "@/lib/tasks-store";
@@ -384,6 +384,7 @@ function BulkTaskSection({
 }) {
   const { bulkReassign, bulkSetTargetDate } = useTasks();
   const { accounts } = useAccounts();
+  const { projectById } = useProjects();
   const toast = useToast();
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [projectFilter, setProjectFilter] = useState<number | "all">("all");
@@ -409,10 +410,21 @@ function BulkTaskSection({
     visibleTasks.some((t) => t.id === id),
   );
 
-  // The "Reassign to…" list offers every active person, Admins included:
-  // anyone may be given a task.
+  // The "Reassign to…" list offers the people who are on the project of
+  // every selected task, so one pick is valid for the whole selection.
+  const selectedProjectIds = Array.from(
+    new Set(tasks.filter((t) => ids.includes(t.id)).map((t) => t.projectId)),
+  );
+  const rosters = selectedProjectIds.map(
+    (pid) => new Set(projectRosterNames(projectById(pid))),
+  );
   const reassignPeople = Array.from(
-    new Set(accounts.filter((a) => a.active).map((a) => labelOf(a))),
+    new Set(
+      accounts
+        .filter((a) => a.active)
+        .map((a) => labelOf(a))
+        .filter((n) => rosters.every((r) => r.has(n))),
+    ),
   ).sort();
 
   function toggle(id: number) {

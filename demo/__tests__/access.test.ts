@@ -28,6 +28,7 @@ import {
   canSeeAllProjectTasks,
   canSeeProjectAudit,
   canSeeTask,
+  assigneesOutsideProject,
   forkableTasksFilter,
   isProjectMember,
   ledProjectIds,
@@ -475,6 +476,34 @@ describe("isProjectMember", () => {
   it("no row → false", async () => {
     vi.mocked(prisma.projectMember.findFirst).mockResolvedValue(null);
     expect(await isProjectMember("u1", 3)).toBe(false);
+  });
+});
+
+describe("assigneesOutsideProject — a task only goes to the project roster", () => {
+  beforeEach(() => {
+    vi.mocked(prisma.projectMember.findMany).mockReset();
+  });
+
+  it("empty input short-circuits without a query", async () => {
+    expect(await assigneesOutsideProject(1, [])).toEqual([]);
+    expect(prisma.projectMember.findMany).not.toHaveBeenCalled();
+  });
+
+  it("all rostered → nothing outside", async () => {
+    vi.mocked(prisma.projectMember.findMany).mockResolvedValue([
+      { userId: "a" },
+      { userId: "b" },
+    ] as never);
+    expect(await assigneesOutsideProject(1, ["a", "b"])).toEqual([]);
+  });
+
+  it("names the ids that are not on the project", async () => {
+    vi.mocked(prisma.projectMember.findMany).mockResolvedValue([
+      { userId: "a" },
+    ] as never);
+    expect(await assigneesOutsideProject(1, ["a", "stranger"])).toEqual([
+      "stranger",
+    ]);
   });
 });
 
