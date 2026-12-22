@@ -151,9 +151,8 @@ export default function ProjectDetailPage({
   // the Lead/Co-ordinator then assign developers to those tasks.
   const canManageTeam =
     role === "Admin" || role === "Lead" || role === "Coordinator";
-  // The project's own roster, first names, deduped — who a Developer is
-  // allowed to hand work to. Mirrors assigneesOutsideProject on the server,
-  // which is what actually enforces it.
+  // The project's own roster, first names, deduped. Only decides whether
+  // a Developer may raise tasks here, not who a task can be given to.
   const projectRoster = useMemo(
     () =>
       Array.from(
@@ -829,7 +828,6 @@ export default function ProjectDetailPage({
         <CreateTaskModal
           projectName={project.name}
           canAssign={canManageTeam || role === "Developer"}
-          restrictTo={role === "Developer" ? projectRoster : undefined}
           onClose={() => setCreateOpen(false)}
           onCreate={async (input) => {
             setCreateOpen(false);
@@ -1165,15 +1163,11 @@ function EditProjectModal({
 function CreateTaskModal({
   projectName,
   canAssign,
-  restrictTo,
   onClose,
   onCreate,
 }: {
   projectName: string;
   canAssign: boolean;
-  /** When set, only these first names may be picked — a Developer can only
-   *  assign the project's own roster. Undefined means no restriction. */
-  restrictTo?: string[];
   onClose: () => void;
   onCreate: (input: {
     title: string;
@@ -1187,22 +1181,16 @@ function CreateTaskModal({
   }) => void;
 }) {
   const { accounts, current } = useAccounts();
-  // Tasks go to Developers. Leads and Co-ordinators see every task on
-  // their projects without being assigned, and assigning them would put
-  // the task on their My Tasks. `restrictTo` narrows the list to the
-  // project roster for a Developer. Someone an Admin has allowed to assign
-  // to anyone gets every active person, Admins included, unrestricted.
-  const anyone = !!current?.canAssignAnyone;
-  const allowed = restrictTo && !anyone ? new Set(restrictTo) : null;
-  const devCandidates = accounts
-    .filter((a) => a.active && (anyone || a.role === "Developer"))
-    .map((a) => labelOf(a))
-    .filter((n) => !allowed || allowed.has(n));
-  // A Co-ordinator can also give a task to themselves — their own work,
-  // tracked on their My Tasks. Listed first, by name.
+  // Anyone may be given a task: every active person is offered, Admins
+  // and Leads included. A Co-ordinator is listed first, since giving a
+  // task to themselves is how they track their own work on My Tasks.
+  const everyone = Array.from(
+    new Set(accounts.filter((a) => a.active).map((a) => labelOf(a))),
+  );
   const self = current?.role === "Coordinator" ? labelOf(current) : null;
-  const candidates =
-    self && !devCandidates.includes(self) ? [self, ...devCandidates] : devCandidates;
+  const candidates = self
+    ? [self, ...everyone.filter((n) => n !== self)]
+    : everyone;
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<Status>("To Do");
@@ -1333,13 +1321,7 @@ function CreateTaskModal({
         <>
           <p id="projects-detail-assign-to" className="block text-xs font-medium text-ink-700 mb-1.5">
             Assign to <span className="text-brand-redText">*</span>{" "}
-            <span className="text-ink-400 font-normal">
-              {anyone
-                ? "(anyone)"
-                : self
-                  ? "(developers, or yourself)"
-                  : "(developers)"}
-            </span>
+            <span className="text-ink-400 font-normal">(anyone)</span>
           </p>
           <div
             role="group"
@@ -1348,7 +1330,7 @@ function CreateTaskModal({
           >
             {candidates.length === 0 ? (
               <p className="text-xs text-ink-400 italic p-3">
-                {anyone ? "No one available." : "No developers available."}
+                No one available.
               </p>
             ) : (
               <div className="flex flex-wrap gap-1.5 p-2">

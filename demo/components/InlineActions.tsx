@@ -317,23 +317,14 @@ function AssigneeMenu({
 }) {
   const [q, setQ] = useState("");
   const { accounts, current } = useAccounts();
-  // Work is assigned to Developers. Leads and Co-ordinators see every task
-  // on the projects they run without being assigned — assigning them
-  // would just put the task on their My Tasks. The exception is a
-  // Co-ordinator taking a task on themselves (listed first), which is
-  // exactly how they track their own work there. Anyone already on the
-  // task stays listed whatever their role, so they can still be taken off.
-  // Someone an Admin has allowed to assign to anyone sees every active
-  // person, Admins included.
+  // Anyone may be given a task: every active person is listed, Admins
+  // and Leads included. A Co-ordinator is listed first, since taking a
+  // task on themselves is how they track their own work. Anyone already
+  // on the task stays listed even if deactivated, so they can still be
+  // taken off.
   const selfId = current?.role === "Coordinator" ? current.id : null;
-  const anyone = !!current?.canAssignAnyone;
   const people = accounts
-    .filter(
-      (a) =>
-        (a.active && (anyone || a.role === "Developer")) ||
-        a.id === selfId ||
-        selected.includes(labelOf(a)),
-    )
+    .filter((a) => a.active || selected.includes(labelOf(a)))
     .filter((a) => a.name.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => Number(b.id === selfId) - Number(a.id === selfId));
 
@@ -342,7 +333,7 @@ function AssigneeMenu({
       <div className="px-2.5 py-1.5 text-xs text-ink-500 border-b border-ink-100 flex items-center justify-between">
         <span>
           {selected.length === 0
-            ? `Pick one or more ${anyone ? "people" : "developers"}`
+            ? "Pick one or more people"
             : `${selected.length} assigned — tap to add or remove`}
         </span>
       </div>

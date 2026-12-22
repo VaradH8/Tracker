@@ -383,7 +383,7 @@ function BulkTaskSection({
   projects?: { id: number; name: string }[];
 }) {
   const { bulkReassign, bulkSetTargetDate } = useTasks();
-  const { accounts, current } = useAccounts();
+  const { accounts } = useAccounts();
   const toast = useToast();
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [projectFilter, setProjectFilter] = useState<number | "all">("all");
@@ -409,33 +409,10 @@ function BulkTaskSection({
     visibleTasks.some((t) => t.id === id),
   );
 
-  // Role-aware reassignment: the "Reassign to…" list only offers people
-  // whose global role matches the role(s) of the selected tasks' current
-  // assignees — so a Developer's task can only be handed to another
-  // Developer, a Lead's to a Lead, and so on. If a selected task is
-  // unassigned there's no role to match, so we fall back to every active
-  // (non-admin) account. Someone an Admin has allowed to assign to anyone
-  // skips both limits and gets every active person.
-  const selectedTasks = tasks.filter((t) => ids.includes(t.id));
-  const requiredRoles = new Set<string>();
-  for (const t of selectedTasks) {
-    for (const name of t.assignees) {
-      const acc = accounts.find((a) => labelOf(a) === name);
-      if (acc) requiredRoles.add(acc.role);
-    }
-  }
+  // The "Reassign to…" list offers every active person, Admins included:
+  // anyone may be given a task.
   const reassignPeople = Array.from(
-    new Set(
-      accounts
-        .filter(
-          (a) =>
-            a.active &&
-            (current?.canAssignAnyone ||
-              (!a.isAdmin &&
-                (requiredRoles.size === 0 || requiredRoles.has(a.role)))),
-        )
-        .map((a) => labelOf(a)),
-    ),
+    new Set(accounts.filter((a) => a.active).map((a) => labelOf(a))),
   ).sort();
 
   function toggle(id: number) {

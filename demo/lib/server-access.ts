@@ -441,9 +441,8 @@ export async function canManageProjectTasks(
  *  tasks — a developer raises their own work rather than waiting for a
  *  Lead to enter it, and may hand it to a teammate on the same project.
  *  Neither can manage the team or reassign an existing task; that stays
- *  with the Lead/Coordinator (see canManageProjectTasks). A Developer's
- *  choice of assignee is additionally confined to the project roster —
- *  see {@link assigneesOutsideProject}. */
+ *  with the Lead/Coordinator (see canManageProjectTasks). Who they give
+ *  the task to is not limited: anyone may assign to anyone. */
 export async function canCreateProjectTasks(
   user: SessionUser,
   projectId: number,
@@ -477,23 +476,6 @@ export async function isProjectMember(
     select: { userId: true },
   });
   return row !== null;
-}
-
-/** Of the given user ids, those NOT rostered on the project. Used to hold a
- *  Developer's assignment choices to their own project team: handing work to
- *  somebody who cannot even see the project helps nobody. Returns [] when
- *  every id checks out. */
-export async function assigneesOutsideProject(
-  projectId: number,
-  userIds: string[],
-): Promise<string[]> {
-  if (!userIds.length) return [];
-  const rostered = await prisma.projectMember.findMany({
-    where: { projectId, userId: { in: userIds } },
-    select: { userId: true },
-  });
-  const ok = new Set(rostered.map((r) => r.userId));
-  return userIds.filter((id) => !ok.has(id));
 }
 
 /** Prisma `where` fragment for the read-only "forkable" list: work on the
