@@ -29,6 +29,7 @@ import { shortName } from "./short-name";
 type PrismaProject = {
   id: number;
   name: string;
+  key?: string | null;
   clientId: number;
   status: string;
   members?: { user: { name: string }; role: string }[];
@@ -53,6 +54,9 @@ export function serializeProject(p: PrismaProject): Project {
   return {
     id: p.id,
     name: p.name,
+    // Same fallback as /api/v1 and the task drawer, so a ticket number
+    // reads the same everywhere.
+    key: p.key || `P${p.id}`,
     clientId: p.clientId,
     status: p.status as Project["status"],
     leads: namesByRole("Lead"),

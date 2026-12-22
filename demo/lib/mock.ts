@@ -40,6 +40,9 @@ export type ProjectRoleAssignment =
 export type Project = {
   id: number;
   name: string;
+  /** Ticket prefix: the project's own key, or "P<id>" until one is set.
+   *  A task's ticket number is "<key>-<task id>", e.g. "P87-1760". */
+  key?: string;
   clientId: number;
   status: ProjectStatus;
   /** Per-project role rosters, all first-names. Same person may appear in
