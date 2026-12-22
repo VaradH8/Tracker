@@ -14,6 +14,7 @@ import { RESOURCES } from "@/lib/mock";
 import { useTasks } from "@/lib/tasks-store";
 import { useProjects } from "@/lib/projects-store";
 import { useTaskDrawer } from "./TaskDrawerProvider";
+import { taskMatchRank, ticketNumber } from "@/lib/task-search";
 
 type ResultType = "Project" | "Task" | "Person" | "Client";
 
@@ -83,16 +84,26 @@ export function CommandPalette() {
         });
       }
     }
+    // Tasks match on title or ticket number ("P87-1760"). The ticket is
+    // shown with each result so people can tell same-titled tasks apart.
+    const exact: Result[] = [];
+    const ranked: { rank: number; result: Result }[] = [];
     for (const t of tasks) {
-      if (t.title.toLowerCase().includes(q)) {
-        out.push({
-          type: "Task",
-          label: t.title,
-          sub: projectById(t.projectId)?.name ?? "Task",
-          run: () => drawer.open(t.id),
-        });
-      }
+      const project = projectById(t.projectId);
+      const ticket = ticketNumber(t, project?.key);
+      const rank = taskMatchRank(query, t, ticket);
+      if (rank === null) continue;
+      const result: Result = {
+        type: "Task",
+        label: t.title,
+        sub: `${ticket} · ${project?.name ?? "Task"}`,
+        run: () => drawer.open(t.id),
+      };
+      if (rank === 0) exact.push(result);
+      else ranked.push({ rank, result });
     }
+    ranked.sort((a, b) => a.rank - b.rank);
+    out.push(...ranked.map((r) => r.result));
     for (const r of RESOURCES) {
       if (r.name.toLowerCase().includes(q)) {
         out.push({
@@ -113,8 +124,10 @@ export function CommandPalette() {
         });
       }
     }
-    return out.slice(0, 20);
-  }, [query, tasks, router, drawer]);
+    // Someone who typed a whole ticket number wants that task, so it goes
+    // above everything else, projects included.
+    return [...exact, ...out].slice(0, 20);
+  }, [query, tasks, projects, clients, projectById, router, drawer]);
 
   function choose(r: Result) {
     setOpen(false);
@@ -155,7 +168,7 @@ export function CommandPalette() {
               setActive(0);
             }}
             onKeyDown={onInputKey}
-            placeholder="Search projects, tasks, people, clients…"
+            placeholder="Search by title or ticket number (P87-1760), project, person…"
             className="flex-1 py-3 text-sm focus:outline-none"
           />
           <kbd className="text-xs text-ink-400 border border-ink-200 rounded px-1.5 py-0.5">
