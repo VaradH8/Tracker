@@ -11,6 +11,7 @@ import { prisma } from "@/lib/db";
 import type { Role } from "@/lib/role";
 import { shortName } from "@/lib/short-name";
 import { refreshShortNames } from "@/lib/server-names";
+import { isCustomRoleBase } from "@/lib/custom-roles";
 
 const ROLES: Role[] = [
   "Admin",
@@ -32,6 +33,7 @@ export async function GET() {
     const roster = await prisma.user.findMany({
       where: { isActive: true, isServiceAccount: false },
       orderBy: [{ name: "asc" }],
+      include: { customRole: true },
     });
     return NextResponse.json({ users: roster.map(serializeRoster) });
   }
@@ -40,6 +42,7 @@ export async function GET() {
   const users = await prisma.user.findMany({
     where: { isServiceAccount: false },
     orderBy: [{ isActive: "desc" }, { createdAt: "asc" }],
+    include: { customRole: true },
   });
   // HR gets the full people records for onboarding, but pay (hourly
   // rate) stays Admin-only.
@@ -60,7 +63,20 @@ export async function POST(req: Request) {
   const name = String(body.name ?? "");
   const email = String(body.email ?? "");
   const password = String(body.password ?? "");
-  const roleInput = String(body.role ?? "Developer") as Role;
+  // A custom role (lib/custom-roles.ts) decides the built-in role: the
+  // person gets its base role's access, and every check below runs on that.
+  let customRoleId: number | null = null;
+  let roleInput = String(body.role ?? "Developer") as Role;
+  if (body.customRoleId !== undefined && body.customRoleId !== null) {
+    const custom = Number.isInteger(body.customRoleId)
+      ? await prisma.customRole.findUnique({ where: { id: body.customRoleId } })
+      : null;
+    if (!custom || !isCustomRoleBase(custom.baseRole)) {
+      return NextResponse.json({ error: "That role no longer exists." }, { status: 400 });
+    }
+    customRoleId = custom.id;
+    roleInput = custom.baseRole;
+  }
   const role = ROLES.includes(roleInput) ? roleInput : "Developer";
   const refusal = staffChangeRefusal(me, null, role);
   if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
@@ -73,13 +89,20 @@ export async function POST(req: Request) {
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: 400 });
   }
-  if (reportingManagerId) {
-    await prisma.user.update({ where: { id: result.user.id }, data: { reportingManagerId } });
+  if (reportingManagerId || customRoleId) {
+    await prisma.user.update({
+      where: { id: result.user.id },
+      data: {
+        ...(reportingManagerId ? { reportingManagerId } : {}),
+        ...(customRoleId ? { customRoleId } : {}),
+      },
+    });
   }
   // A new namesake changes both people's labels — pick it up now.
   await refreshShortNames(true);
   const created = await prisma.user.findUnique({
     where: { id: result.user.id },
+    include: { customRole: true },
   });
   return NextResponse.json({ user: created ? serialize(created) : null });
 }
@@ -100,6 +123,8 @@ function serialize(u: {
   capacityPerWeek: number;
   reportingManagerId: string | null;
   canAssignAnyone: boolean;
+  customRoleId?: number | null;
+  customRole?: { name: string } | null;
 }) {
   return {
     id: u.id,
@@ -107,6 +132,8 @@ function serialize(u: {
     name: u.name,
     shortName: shortName(u.name),
     role: u.primaryRole as Role,
+    customRoleId: u.customRoleId ?? null,
+    roleLabel: u.customRole?.name ?? null,
     isAdmin: u.isAdmin,
     active: u.isActive,
     lastLogin: u.lastLoginAt ? u.lastLoginAt.toISOString() : null,
@@ -135,6 +162,8 @@ function serializeRoster(u: {
   createdAt: Date;
   designation: string | null;
   capacityPerWeek: number;
+  customRoleId?: number | null;
+  customRole?: { name: string } | null;
 }) {
   return {
     id: u.id,
@@ -142,6 +171,8 @@ function serializeRoster(u: {
     name: u.name,
     shortName: shortName(u.name),
     role: u.primaryRole as Role,
+    customRoleId: u.customRoleId ?? null,
+    roleLabel: u.customRole?.name ?? null,
     isAdmin: u.isAdmin,
     active: u.isActive,
     lastLogin: u.lastLoginAt ? u.lastLoginAt.toISOString() : null,

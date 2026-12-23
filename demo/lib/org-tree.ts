@@ -13,6 +13,8 @@ export type OrgPerson = {
   name: string;
   designation: string;
   role: string;
+  /** Name of the person's custom role, if any; shown instead of `role`. */
+  roleLabel?: string | null;
   /** Reporting Manager's User.id, or null. May point at someone inactive. */
   managerId: string | null;
   /** Their current projects that the viewer may see (from /api/our-team). */

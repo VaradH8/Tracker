@@ -8,6 +8,7 @@ vi.mock("@/lib/db", () => ({
     taskAttachment: { updateMany: vi.fn() },
     remark: { deleteMany: vi.fn() },
     session: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    customRole: { findUnique: vi.fn() },
     $transaction: vi.fn(),
   },
 }));
@@ -89,6 +90,7 @@ beforeEach(() => {
   p.user.update.mockReset().mockImplementation((async (a: { data: Record<string, unknown> }) =>
     updatedRow(a.data)) as never);
   p.$transaction.mockReset().mockResolvedValue([] as never);
+  p.customRole.findUnique.mockReset().mockResolvedValue(null as never);
   vi.mocked(createAccount).mockReset().mockResolvedValue({
     ok: true,
     user: { id: "new-1", email: "n@example.com", name: "New", role: "Developer", isAdmin: false },
@@ -293,5 +295,104 @@ describe("Users — deleting stays with Admin", () => {
   it("401s an anonymous caller", async () => {
     vi.mocked(requireUser).mockResolvedValue(NextResponse.json({}, { status: 401 }));
     expect((await DELETE(new Request("http://x"), params("dev-1"))).status).toBe(401);
+  });
+});
+
+describe("Users — custom roles carry their base role's access, no more", () => {
+  const QA = { id: 3, name: "QA Engineer", baseRole: "Developer" };
+
+  it("sets the base role and the custom role together", async () => {
+    vi.mocked(requireUser).mockResolvedValue(actor("Admin"));
+    vi.mocked(prisma.customRole.findUnique).mockResolvedValue(QA as never);
+    const res = await PATCH(json("PATCH", { customRoleId: 3 }), params("dev-1"));
+    expect(res.status).toBe(200);
+    const data = vi.mocked(prisma.user.update).mock.calls[0][0].data as Record<string, unknown>;
+    expect(data).toMatchObject({ primaryRole: "Developer", isAdmin: false, customRoleId: 3 });
+  });
+
+  it("ignores a role sent alongside: the custom role's base wins", async () => {
+    vi.mocked(requireUser).mockResolvedValue(actor("Admin"));
+    vi.mocked(prisma.customRole.findUnique).mockResolvedValue(QA as never);
+    await PATCH(json("PATCH", { customRoleId: 3, role: "Admin" }), params("dev-1"));
+    const data = vi.mocked(prisma.user.update).mock.calls[0][0].data as Record<string, unknown>;
+    expect(data).toMatchObject({ primaryRole: "Developer", isAdmin: false, customRoleId: 3 });
+  });
+
+  it("drops the custom role when a plain built-in role is picked", async () => {
+    vi.mocked(requireUser).mockResolvedValue(actor("Admin"));
+    await PATCH(json("PATCH", { role: "Lead" }), params("dev-1"));
+    const data = vi.mocked(prisma.user.update).mock.calls[0][0].data as Record<string, unknown>;
+    expect(data).toMatchObject({ primaryRole: "Lead", customRoleId: null });
+  });
+
+  it("400s a custom role that doesn't exist", async () => {
+    vi.mocked(requireUser).mockResolvedValue(actor("Admin"));
+    const res = await PATCH(json("PATCH", { customRoleId: 99 }), params("dev-1"));
+    expect(res.status).toBe(400);
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it("400s a stored role whose base is Admin, rather than granting it", async () => {
+    vi.mocked(requireUser).mockResolvedValue(actor("Admin"));
+    vi.mocked(prisma.customRole.findUnique).mockResolvedValue({
+      id: 4,
+      name: "Boss",
+      baseRole: "Admin",
+    } as never);
+    const res = await PATCH(json("PATCH", { customRoleId: 4 }), params("dev-1"));
+    expect(res.status).toBe(400);
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it("403s HR giving themselves a custom role", async () => {
+    vi.mocked(requireUser).mockResolvedValue(actor("HR", "hr-1"));
+    vi.mocked(prisma.customRole.findUnique).mockResolvedValue({
+      id: 5,
+      name: "People Lead",
+      baseRole: "Lead",
+    } as never);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      id: "hr-1",
+      primaryRole: "HR",
+      isAdmin: false,
+    } as never);
+    const res = await PATCH(json("PATCH", { customRoleId: 5 }), params("hr-1"));
+    expect(res.status).toBe(403);
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it("403s HR changing an Admin's account through a custom role", async () => {
+    vi.mocked(requireUser).mockResolvedValue(actor("HR"));
+    vi.mocked(prisma.customRole.findUnique).mockResolvedValue(QA as never);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(ADMIN as never);
+    const res = await PATCH(json("PATCH", { customRoleId: 3 }), params("adm-1"));
+    expect(res.status).toBe(403);
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it("ignores customRoleId from someone editing only themselves", async () => {
+    vi.mocked(requireUser).mockResolvedValue(actor("Developer", "dev-1"));
+    vi.mocked(prisma.customRole.findUnique).mockResolvedValue({
+      id: 5,
+      name: "People Lead",
+      baseRole: "Lead",
+    } as never);
+    const res = await PATCH(json("PATCH", { name: "X", customRoleId: 5 }), params("dev-1"));
+    expect(res.status).toBe(200);
+    const data = vi.mocked(prisma.user.update).mock.calls[0][0].data as Record<string, unknown>;
+    expect(data).not.toHaveProperty("customRoleId");
+    expect(data).not.toHaveProperty("primaryRole");
+  });
+
+  it("creates a user in a custom role with its base role", async () => {
+    vi.mocked(requireUser).mockResolvedValue(actor("Admin"));
+    vi.mocked(prisma.customRole.findUnique).mockResolvedValue(QA as never);
+    const res = await POST(
+      json("POST", { name: "New", email: "n@example.com", password: "longenough1", customRoleId: 3, role: "Admin" }),
+    );
+    expect(res.status).toBe(200);
+    expect(vi.mocked(createAccount).mock.calls[0][0]).toMatchObject({ role: "Developer" });
+    const data = vi.mocked(prisma.user.update).mock.calls[0][0].data as Record<string, unknown>;
+    expect(data).toMatchObject({ customRoleId: 3 });
   });
 });

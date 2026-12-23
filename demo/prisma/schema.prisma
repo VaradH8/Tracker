@@ -38,6 +38,12 @@ model User {
   /// included — rather than only the Developers the pickers normally
   /// offer. Granted per person by an Admin from the Users page.
   canAssignAnyone    Boolean   @default(false)
+  /// A named role an Admin added (e.g. "QA Engineer"), if this person
+  /// holds one. It is a label only: access always comes from primaryRole,
+  /// which is kept equal to the custom role's baseRole. Cleared (not
+  /// cascaded) if the role is deleted, leaving the plain base role.
+  customRoleId       Int?
+  customRole         CustomRole? @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
   /// A machine account (e.g. "PM Inventive") that only ever calls
   /// /api/v1 with a bearer token. It can never sign in through the UI and
   /// is left out of every people list and picker.
@@ -70,6 +76,19 @@ model User {
   performanceReviews  PerformanceReview[]  @relation("ReviewEmployee")
   apiTokens           ApiToken[]
   taskHistoryChanged  TaskHistory[]        @relation("TaskHistoryChangedBy")
+}
+
+/// A role name an Admin has added on top of the built-in ones. People in
+/// it are shown under this name and get exactly the access of `baseRole`.
+model CustomRole {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  /// The built-in role whose access this one has: Lead, Coordinator, HR,
+  /// BusinessDeveloper or Developer. Never Admin.
+  baseRole  String
+  createdAt DateTime @default(now())
+
+  users User[]
 }
 
 /// One-time password-reset token. Issued by /api/auth/forgot-password

@@ -50,6 +50,13 @@ export const ROLE_LABELS: Record<Role, string> = {
   Developer: "Developer",
 };
 
+/** The role name to show for a person: their custom role's name if an
+ *  Admin gave them one (lib/custom-roles.ts), else the built-in label.
+ *  Display only. Access is always decided on `role`. */
+export function roleLabelOf(a: { role: Role; roleLabel?: string | null }): string {
+  return a.roleLabel || ROLE_LABELS[a.role] || a.role;
+}
+
 /**
  * The signed-in user's role *for access decisions*. Returns
  * `[role, _, hydrated]` to keep the existing 3-tuple API; the setter is

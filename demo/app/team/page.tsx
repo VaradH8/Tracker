@@ -8,7 +8,7 @@ import { AppShell } from "@/components/AppShell";
 import { useTasks } from "@/lib/tasks-store";
 import { labelOf, useAccounts, useMyFirstName } from "@/lib/account-store";
 import type { Task } from "@/lib/mock";
-import { ROLE_LABELS, useRole } from "@/lib/role";
+import { roleLabelOf, useRole } from "@/lib/role";
 import { useProjects } from "@/lib/projects-store";
 
 export default function TeamPage() {
@@ -150,7 +150,7 @@ export default function TeamPage() {
                         {r.name}
                       </h3>
                       <p className="text-xs text-ink-500">
-                        {ROLE_LABELS[r.role]} · {r.email}
+                        {roleLabelOf(r)} · {r.email}
                       </p>
                     </div>
                   </div>
