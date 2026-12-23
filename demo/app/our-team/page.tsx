@@ -14,7 +14,10 @@ import { buildOrgTree, descendantIds, type OrgNode, type OrgPerson } from "@/lib
 type Data = { canEdit: boolean; people: OrgPerson[] };
 type Dialog = { kind: "add" } | { kind: "move"; person: OrgPerson };
 
-const roleLabel = (r: string) => ROLE_LABELS[r as Role] ?? r;
+// A custom role's name (lib/custom-roles.ts) is shown in place of the
+// built-in role it works as.
+const roleLabel = (p: { role: string; roleLabel?: string | null }) =>
+  p.roleLabel || (ROLE_LABELS[p.role as Role] ?? p.role);
 
 export default function OrgChartPage() {
   const [data, setData] = useState<Data | null>(null);
@@ -212,7 +215,7 @@ function PersonLabel({ p }: { p: OrgPerson }) {
     <span className="min-w-0">
       <span className="text-sm font-medium text-ink-900">{p.name}</span>
       <span className="block text-xs text-ink-500">
-        {[roleLabel(p.role), p.designation].filter(Boolean).join(" · ")}
+        {[roleLabel(p), p.designation].filter(Boolean).join(" · ")}
       </span>
     </span>
   );
@@ -296,7 +299,7 @@ function TreeNode({
   const hasReports = node.reports.length > 0;
   const open = !collapsed.has(node.id);
   const head = node.role === "Admin";
-  const sub = [roleLabel(node.role), node.designation].filter(Boolean).join(" · ");
+  const sub = [roleLabel(node), node.designation].filter(Boolean).join(" · ");
   return (
     <li>
       <div className={`card w-48 p-3 text-center ${head ? "border-2 border-brand-blue" : ""}`}>
@@ -409,7 +412,7 @@ function PlaceDialog({
             <option value="">Choose someone…</option>
             {unplaced.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} ({roleLabel(p.role)})
+                {p.name} ({roleLabel(p)})
               </option>
             ))}
           </select>
@@ -430,7 +433,7 @@ function PlaceDialog({
           <option value="">{isAdd ? "Choose a manager…" : "No manager"}</option>
           {managers.map((m) => (
             <option key={m.id} value={m.id}>
-              {m.name} ({roleLabel(m.role)})
+              {m.name} ({roleLabel(m)})
             </option>
           ))}
         </select>

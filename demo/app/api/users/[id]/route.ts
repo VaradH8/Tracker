@@ -13,6 +13,7 @@ import { prisma } from "@/lib/db";
 import type { Role } from "@/lib/role";
 import { shortName } from "@/lib/short-name";
 import { refreshShortNames } from "@/lib/server-names";
+import { isCustomRoleBase } from "@/lib/custom-roles";
 
 export async function DELETE(
   _req: Request,
@@ -91,6 +92,20 @@ export async function PATCH(
   }
 
   const body = await req.json().catch(() => ({}));
+  // A custom role (lib/custom-roles.ts) is given by id. It decides the
+  // built-in role: from here on the request is treated as a change to the
+  // custom role's base role, so every existing check applies to it as is.
+  let customRoleId: number | null | undefined;
+  if (isStaffManager && body.customRoleId !== undefined && body.customRoleId !== null) {
+    const custom = Number.isInteger(body.customRoleId)
+      ? await prisma.customRole.findUnique({ where: { id: body.customRoleId } })
+      : null;
+    if (!custom || !isCustomRoleBase(custom.baseRole)) {
+      return NextResponse.json({ error: "That role no longer exists." }, { status: 400 });
+    }
+    customRoleId = custom.id;
+    body.role = custom.baseRole;
+  }
   if (isStaffManager && !isAdmin) {
     const target = await prisma.user.findUnique({
       where: { id },
@@ -118,6 +133,7 @@ export async function PATCH(
     capacityPerWeek?: number;
     reportingManagerId?: string | null;
     canAssignAnyone?: boolean;
+    customRoleId?: number | null;
   } = {};
 
   if (typeof body.name === "string" && body.name.trim()) {
@@ -139,6 +155,8 @@ export async function PATCH(
     // left isAdmin=true — both stick around as ghost privileges in
     // any code path that checks the boolean directly.
     data.isAdmin = newRole === "Admin";
+    // Picking a plain built-in role drops any custom role the person had.
+    data.customRoleId = customRoleId ?? null;
   }
   if (isStaffManager && typeof body.active === "boolean") {
     data.isActive = body.active;
@@ -207,6 +225,7 @@ export async function PATCH(
   const updated = await prisma.user.update({
     where: { id },
     data,
+    include: { customRole: true },
   });
   // A password set by someone else is usually set because the old one is
   // forgotten or suspect: end every session issued under it, and lift any
@@ -225,6 +244,8 @@ export async function PATCH(
       shortName: shortName(updated.name),
       email: updated.email,
       role: updated.primaryRole as Role,
+      customRoleId: updated.customRoleId ?? null,
+      roleLabel: updated.customRole?.name ?? null,
       isAdmin: updated.isAdmin,
       active: updated.isActive,
       lastLogin: updated.lastLoginAt

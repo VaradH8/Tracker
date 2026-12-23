@@ -18,7 +18,7 @@ vi.mock("@/lib/db", () => {
     "domainAllocation", "domainTagAssignment", "domainDeliveryCorrection", "domainTagSubmission",
     "domainTask", "domainDefaultReviewer", "domainTaskReviewer", "domainTaskAttachment",
     "domainTaskEvent", "domainWorkLog", "domainHoliday", "domainLeave",
-    "sprint", "taskHistory", "apiRequestLog",
+    "sprint", "taskHistory", "apiRequestLog", "customRole",
   ];
   const prisma: Record<string, unknown> = Object.fromEntries(models.map((m) => [m, delegate()]));
   prisma.user = { ...delegate(), findUnique: vi.fn(), count: vi.fn() };

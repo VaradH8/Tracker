@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useToast } from "@/components/Toast";
 import { useAccounts } from "@/lib/account-store";
-import { ROLE_LABELS, type Role } from "@/lib/role";
+import { roleLabelOf, type Role } from "@/lib/role";
 import { PageSkeleton } from "@/components/Skeleton";
 
 const NOTIF_PREFS: Record<Role, string[]> = {
@@ -111,7 +111,7 @@ export default function ProfilePage() {
           <h1 className="font-heading text-3xl font-semibold">Profile</h1>
           <p className="text-sm text-ink-500 mt-1">
             Signed in as{" "}
-            <span className="font-medium">{ROLE_LABELS[current.role]}</span>
+            <span className="font-medium">{roleLabelOf(current)}</span>
           </p>
         </header>
 

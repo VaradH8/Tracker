@@ -26,6 +26,10 @@ export type Account = {
   shortName?: string;
   email: string;
   role: Role;
+  /** Custom role held, if any (lib/custom-roles.ts), and its name. The
+   *  name is what to show; `role` stays the access level. */
+  customRoleId?: number | null;
+  roleLabel?: string | null;
   active: boolean;
   isAdmin?: boolean;
   createdAt?: string;
@@ -53,6 +57,8 @@ type RegisterInput = {
   name: string;
   email: string;
   role: Role;
+  /** Give the new person this custom role; `role` is then its base. */
+  customRoleId?: number | null;
   password: string;
   reportingManagerId?: string | null;
   /** First-admin sign-up only, when the server sets SETUP_TOKEN. */
@@ -89,6 +95,7 @@ type Ctx = {
         | "capacityPerWeek"
         | "reportingManagerId"
         | "canAssignAnyone"
+        | "customRoleId"
       > & {
         password?: string;
       }
@@ -98,6 +105,8 @@ type Ctx = {
     input: RegisterInput,
   ) => Promise<{ ok: true; account: Account } | { ok: false; error: string }>;
   deleteAccount: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  /** Re-read the people list, e.g. after a custom role is removed. */
+  refreshAccounts: () => Promise<void>;
 };
 
 const AccountsCtx = createContext<Ctx | null>(null);
@@ -123,6 +132,8 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
           shortName?: string;
           email: string;
           role: Role;
+          customRoleId?: number | null;
+          roleLabel?: string | null;
           isAdmin: boolean;
           canAssignAnyone?: boolean;
         };
@@ -132,6 +143,8 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
           shortName: me.shortName,
           email: me.email,
           role: me.role,
+          customRoleId: me.customRoleId ?? null,
+          roleLabel: me.roleLabel ?? null,
           active: true,
           isAdmin: me.isAdmin,
           canAssignAnyone: !!me.canAssignAnyone,
@@ -192,6 +205,19 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
       };
       setCurrent(acc);
       void refreshAccounts();
+      // The sign-in response doesn't carry the custom role's name; pick it
+      // up so the header doesn't show the base role until the next reload.
+      void fetch("/api/me", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((me: { id?: string; customRoleId?: number | null; roleLabel?: string | null } | null) => {
+          if (!me?.roleLabel) return;
+          setCurrent((c) =>
+            c && c.id === me.id
+              ? { ...c, customRoleId: me.customRoleId ?? null, roleLabel: me.roleLabel }
+              : c,
+          );
+        })
+        .catch(() => null);
       return { ok: true, account: acc };
     },
     [],
@@ -265,6 +291,7 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
           | "capacityPerWeek"
           | "reportingManagerId"
           | "canAssignAnyone"
+          | "customRoleId"
         > & {
           password?: string;
         }
@@ -336,6 +363,7 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
         updateAccount,
         createAccount,
         deleteAccount,
+        refreshAccounts,
       }}
     >
       {children}

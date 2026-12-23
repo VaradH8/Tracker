@@ -31,7 +31,7 @@ import { Logo } from "./Logo";
 import { BRAND_NAVY, BrandPanel } from "./InventiveBrand";
 import { NotificationsPanel } from "./NotificationsPanel";
 import { CommandPalette } from "./CommandPalette";
-import { useRole, type Role, ROLE_LABELS, landingFor } from "@/lib/role";
+import { useRole, type Role, ROLE_LABELS, landingFor, roleLabelOf } from "@/lib/role";
 import { labelOf, useAccounts, type Account } from "@/lib/account-store";
 import { canAccess } from "@/lib/access";
 import { useNotifications } from "@/lib/notifications-store";
@@ -474,7 +474,7 @@ function TopBar({
               </div>
               <div className="text-xs text-ink-500 mt-0.5">
                 Signed in as{" "}
-                <span className="font-medium">{ROLE_LABELS[account.role]}</span>
+                <span className="font-medium">{roleLabelOf(account)}</span>
               </div>
             </div>
             <Link

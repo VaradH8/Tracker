@@ -31,7 +31,7 @@ import {
   type Task,
 } from "@/lib/mock";
 import { projectRosterNames, useProjects } from "@/lib/projects-store";
-import { ROLE_LABELS, useRole } from "@/lib/role";
+import { ROLE_LABELS, roleLabelOf, useRole } from "@/lib/role";
 import { labelOf, useAccounts, useMyFirstName } from "@/lib/account-store";
 import { useTasks } from "@/lib/tasks-store";
 import { useToast } from "@/components/Toast";
@@ -69,7 +69,7 @@ function CoordinatorMyDay() {
   const { current } = useAccounts();
   const [role] = useRole();
   const isLead = role === "Lead";
-  const roleLabel = ROLE_LABELS[current?.role ?? role];
+  const roleLabel = current ? roleLabelOf(current) : ROLE_LABELS[role];
   const [idleDays, setIdleDays] = useState(3);
 
   // "My team" = a Lead: the projects their team has work on (their task

@@ -30,7 +30,7 @@ import {
 import { useTasks } from "@/lib/tasks-store";
 import { type AuditEntry } from "@/lib/mock";
 import { useProjects } from "@/lib/projects-store";
-import { ROLE_LABELS, type Role } from "@/lib/role";
+import { roleLabelOf, type Role } from "@/lib/role";
 import { labelOf, useAccounts, type Account } from "@/lib/account-store";
 import { useTaskDrawer } from "@/components/TaskDrawerProvider";
 
@@ -88,7 +88,7 @@ function deriveResource(
     phone: "",
     location: "",
     joined: a.createdAt ?? "",
-    designation: ROLE_LABELS[a.role],
+    designation: roleLabelOf(a),
     primaryRole: a.role,
     isAdmin: !!a.isAdmin,
     status: a.active ? "Active" : "Deactivated",

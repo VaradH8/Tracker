@@ -17,6 +17,18 @@ Each account has one global role (`User.primaryRole`). On top of it, a person ca
 
 HR is resolved to **Coordinator** for every access check (`lib/role-access.ts`); the real role is kept only for HR-specific privileges and labels.
 
+### Custom roles
+
+An Admin can add role names of their own from **Users → Manage roles**, for example "QA Engineer" or "Project Manager" (`CustomRole` table, rules in `demo/lib/custom-roles.ts`).
+
+- A custom role is a **name over an existing access level**. It is created with a base role (Lead, Coordinator, HR, BusinessDeveloper or Developer — never Admin), and a person given it has `User.primaryRole` set to that base. Every permission check therefore runs on the base role, unchanged; a custom role can never grant more than its base.
+- The custom name is what people see: the Users page, Our Team, Team, Resources, the profile and the header.
+- Only an Admin may add or remove a custom role (`POST /api/roles`, `DELETE /api/roles/{id}`). Admin and HR may list them and give them to people, within the same limits as any role change (`staffChangeRefusal`).
+- Removing a custom role changes nobody's access: people who held it keep the base role and are shown under its name again.
+- `/api/v1` reports the base role in `role`, as before.
+
+Adding a role with permissions of its own is still a code change: see hard rule 6 in `CLAUDE.md`.
+
 ### Pages per role
 
 | Page | Admin | Lead | Coordinator | HR | BD | Developer |

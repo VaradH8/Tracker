@@ -17,7 +17,15 @@ export async function GET() {
 
   const rows = await prisma.user.findMany({
     where: { isActive: true, isServiceAccount: false },
-    select: { id: true, name: true, designation: true, primaryRole: true, isAdmin: true, reportingManagerId: true },
+    select: {
+      id: true,
+      name: true,
+      designation: true,
+      primaryRole: true,
+      isAdmin: true,
+      reportingManagerId: true,
+      customRole: { select: { name: true } },
+    },
     orderBy: { name: "asc" },
   });
   const visible = await visibleProjectIds(me);
@@ -43,6 +51,8 @@ export async function GET() {
       name: u.name,
       designation: u.designation ?? "",
       role: u.isAdmin ? "Admin" : u.primaryRole,
+      // Name of the person's custom role, if any; shown instead of `role`.
+      roleLabel: u.customRole?.name ?? null,
       managerId: u.reportingManagerId,
       projects: projectsOf.get(u.id) ?? [],
     })),

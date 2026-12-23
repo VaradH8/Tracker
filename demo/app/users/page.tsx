@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import {
   Plus,
@@ -13,13 +13,15 @@ import {
   KeyRound,
   Trash2,
   AlertTriangle,
+  Tags,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { EmptyState } from "@/components/EmptyState";
 import { Modal } from "@/components/Modal";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { ROLE_LABELS, type Role } from "@/lib/role";
+import { ROLE_LABELS, roleLabelOf, type Role } from "@/lib/role";
+import { CUSTOM_ROLE_BASES, CUSTOM_ROLE_NAME_MAX } from "@/lib/custom-roles";
 import {
   useAccounts,
   DEMO_DEFAULT_PASSWORD,
@@ -35,9 +37,66 @@ const ROLES: Role[] = [
   "Developer",
 ];
 
+/** A role an Admin added: a name over a built-in role's access. */
+type CustomRole = { id: number; name: string; baseRole: Role; people: number };
+
+/** <select> value for a role: a built-in role's name, or "custom:<id>". */
+const roleValue = (a: Pick<Account, "role" | "customRoleId">) =>
+  a.customRoleId ? `custom:${a.customRoleId}` : a.role;
+
+/** Reads a <select> value back into what the server takes. A custom role
+ *  is sent with its base role; the server re-derives the base itself. */
+function parseRoleValue(
+  value: string,
+  customRoles: CustomRole[],
+): { role: Role; customRoleId: number | null; label: string } | null {
+  if (value.startsWith("custom:")) {
+    const custom = customRoles.find((r) => r.id === Number(value.slice(7)));
+    return custom
+      ? { role: custom.baseRole, customRoleId: custom.id, label: custom.name }
+      : null;
+  }
+  return ROLES.includes(value as Role)
+    ? { role: value as Role, customRoleId: null, label: ROLE_LABELS[value as Role] }
+    : null;
+}
+
+/** The options of a role <select>: built-in roles, then the added ones. */
+function RoleOptions({ roles, customRoles }: { roles: Role[]; customRoles: CustomRole[] }) {
+  return (
+    <>
+      {roles.map((r) => (
+        <option key={r} value={r}>
+          {ROLE_LABELS[r]}
+        </option>
+      ))}
+      {customRoles.length > 0 && (
+        <optgroup label="Added roles">
+          {customRoles.map((r) => (
+            <option key={r.id} value={`custom:${r.id}`}>
+              {r.name}
+            </option>
+          ))}
+        </optgroup>
+      )}
+    </>
+  );
+}
+
 export default function UsersPage() {
-  const { accounts, current, createAccount, updateAccount, deleteAccount } =
+  const { accounts, current, createAccount, updateAccount, deleteAccount, refreshAccounts } =
     useAccounts();
+  const [customRoles, setCustomRoles] = useState<CustomRole[]>([]);
+  const [rolesOpen, setRolesOpen] = useState(false);
+  const loadRoles = useCallback(async () => {
+    const res = await fetch("/api/roles", { cache: "no-store" }).catch(() => null);
+    if (!res?.ok) return;
+    const body = (await res.json().catch(() => ({}))) as { roles?: CustomRole[] };
+    setCustomRoles(body.roles ?? []);
+  }, []);
+  useEffect(() => {
+    void loadRoles();
+  }, [loadRoles]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<
     "All" | "Active" | "Deactivated"
@@ -73,17 +132,30 @@ export default function UsersPage() {
       );
     });
 
-  async function changeRole(id: string, role: Role) {
+  async function changeRole(id: string, value: string) {
     const a = accounts.find((x) => x.id === id);
-    if (!a || a.role === role) return;
+    const next = parseRoleValue(value, customRoles);
+    if (!a || !next || roleValue(a) === value) return;
+    // An added role only renames things when its base is the role the
+    // person already has; say which it is so the Admin isn't surprised.
+    const sameAccess = a.role === next.role;
     const ok = await confirm({
       title: `Change ${a.name}'s role?`,
-      body: `${a.name} will go from ${ROLE_LABELS[a.role]} to ${ROLE_LABELS[role]}. This changes what they can see and do.`,
-      confirmLabel: `Make ${ROLE_LABELS[role]}`,
+      body: sameAccess
+        ? `${a.name} will go from ${roleLabelOf(a)} to ${next.label}. What they can see and do stays the same.`
+        : `${a.name} will go from ${roleLabelOf(a)} to ${next.label}${
+            next.customRoleId ? `, which works as ${ROLE_LABELS[next.role]}` : ""
+          }. This changes what they can see and do.`,
+      confirmLabel: `Make ${next.label}`,
     });
     if (!ok) return;
-    await updateAccount(id, { role });
-    toast.show(`${a.name} is now ${ROLE_LABELS[role]}.`);
+    const r = await updateAccount(id, { role: next.role, customRoleId: next.customRoleId });
+    if (!r.ok) {
+      toast.show(r.error, "error");
+      return;
+    }
+    toast.show(`${a.name} is now ${next.label}.`);
+    void loadRoles();
   }
 
   function toggleActive(a: Account) {
@@ -107,9 +179,16 @@ export default function UsersPage() {
               {accounts.filter((a) => !a.active).length} deactivated
             </p>
           </div>
-          <button onClick={() => setAddOpen(true)} className="btn-primary">
-            <Plus size={16} className="mr-1.5" /> Add user
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {viewerIsAdmin && (
+              <button onClick={() => setRolesOpen(true)} className="btn-ghost border border-ink-200">
+                <Tags size={16} className="mr-1.5" aria-hidden="true" /> Manage roles
+              </button>
+            )}
+            <button onClick={() => setAddOpen(true)} className="btn-primary">
+              <Plus size={16} className="mr-1.5" /> Add user
+            </button>
+          </div>
         </div>
 
         <div className="card p-3 mb-6 flex flex-wrap items-center gap-2">
@@ -171,19 +250,17 @@ export default function UsersPage() {
                     </td>
                     <td className="py-3 px-3">
                       <select
-                        value={u.role}
-                        onChange={(e) =>
-                          changeRole(u.id, e.target.value as Role)
-                        }
+                        aria-label={`Role for ${u.name}`}
+                        value={roleValue(u)}
+                        onChange={(e) => changeRole(u.id, e.target.value)}
                         disabled={!u.active || isLocked(u) || (!viewerIsAdmin && u.id === current?.id)}
                         title={isLocked(u) ? "Only an Admin can change an Admin's account" : undefined}
                         className="text-sm rounded border border-ink-200 px-2 py-1 disabled:bg-ink-50 disabled:text-ink-400"
                       >
-                        {(isLocked(u) ? ROLES : roleOptions).map((r) => (
-                          <option key={r} value={r}>
-                            {ROLE_LABELS[r]}
-                          </option>
-                        ))}
+                        <RoleOptions
+                          roles={isLocked(u) ? ROLES : roleOptions}
+                          customRoles={customRoles}
+                        />
                       </select>
                     </td>
                     <td className="py-3 px-3">
@@ -268,6 +345,7 @@ export default function UsersPage() {
       {addOpen && (
         <AddUserModal
           roles={roleOptions}
+          customRoles={customRoles}
           managers={managers}
           onClose={() => setAddOpen(false)}
           onCreate={async (input) => {
@@ -280,6 +358,18 @@ export default function UsersPage() {
             toast.show(
               `${result.account.name} added — they can now sign in with this password.`,
             );
+            void loadRoles();
+          }}
+        />
+      )}
+
+      {rolesOpen && (
+        <ManageRolesModal
+          roles={customRoles}
+          onClose={() => setRolesOpen(false)}
+          onChanged={async () => {
+            // Removing a role renames the people who held it.
+            await Promise.all([loadRoles(), refreshAccounts()]);
           }}
         />
       )}
@@ -399,17 +489,20 @@ function DeleteUserModal({
 
 function AddUserModal({
   roles,
+  customRoles,
   managers,
   onClose,
   onCreate,
 }: {
   roles: Role[];
+  customRoles: CustomRole[];
   managers: Account[];
   onClose: () => void;
   onCreate: (input: {
     name: string;
     email: string;
     role: Role;
+    customRoleId: number | null;
     password: string;
     reportingManagerId: string | null;
   }) => void;
@@ -417,7 +510,11 @@ function AddUserModal({
   const [reportingManagerId, setReportingManagerId] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<Role>("Developer");
+  // A built-in role's name or "custom:<id>"; `role` below is the access
+  // level either way.
+  const [roleChoice, setRoleChoice] = useState<string>("Developer");
+  const chosen = parseRoleValue(roleChoice, customRoles);
+  const role: Role = chosen?.role ?? "Developer";
   const [password, setPassword] = useState(DEMO_DEFAULT_PASSWORD);
   const [copied, setCopied] = useState(false);
 
@@ -475,15 +572,11 @@ function AddUserModal({
         Role
       </label>
       <select id="users-role"
-        value={role}
-        onChange={(e) => setRole(e.target.value as Role)}
+        value={roleChoice}
+        onChange={(e) => setRoleChoice(e.target.value)}
         className="w-full px-3 py-2 mb-4 rounded border border-ink-200 text-sm"
       >
-        {roles.map((r) => (
-          <option key={r} value={r}>
-            {ROLE_LABELS[r]}
-          </option>
-        ))}
+        <RoleOptions roles={roles} customRoles={customRoles} />
       </select>
 
       <ReportingManagerField
@@ -522,6 +615,7 @@ function AddUserModal({
               name: name.trim() || "New User",
               email: email.trim(),
               role,
+              customRoleId: chosen?.customRoleId ?? null,
               password,
               reportingManagerId: reportingManagerId || null,
             })
@@ -778,6 +872,143 @@ function reportingManagerOptions(accounts: Account[]): Account[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Admin-only: add or remove the named roles that sit on top of the
+ *  built-in ones. The server (/api/roles) enforces who may do this. */
+function ManageRolesModal({
+  roles,
+  onClose,
+  onChanged,
+}: {
+  roles: CustomRole[];
+  onClose: () => void;
+  onChanged: () => Promise<void>;
+}) {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const nameId = useId();
+  const baseId = useId();
+  const [name, setName] = useState("");
+  const [baseRole, setBaseRole] = useState<Role>("Developer");
+  const [busy, setBusy] = useState(false);
+
+  async function add() {
+    setBusy(true);
+    const res = await fetch("/api/roles", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, baseRole }),
+    }).catch(() => null);
+    const body = (await res?.json().catch(() => ({}))) ?? {};
+    setBusy(false);
+    if (!res?.ok) {
+      toast.show(body.error ?? "Couldn't add the role.", "error");
+      return;
+    }
+    toast.show(`Role “${body.role?.name ?? name.trim()}” added.`);
+    setName("");
+    await onChanged();
+  }
+
+  async function remove(r: CustomRole) {
+    const ok = await confirm({
+      title: `Remove the role “${r.name}”?`,
+      body:
+        r.people > 0
+          ? `${r.people} ${r.people === 1 ? "person holds" : "people hold"} it. They keep the same access and are shown as ${ROLE_LABELS[r.baseRole]} again.`
+          : "Nobody holds it, so nothing else changes.",
+      confirmLabel: "Remove role",
+      danger: true,
+    });
+    if (!ok) return;
+    const res = await fetch(`/api/roles/${r.id}`, { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) {
+      const body = (await res?.json().catch(() => ({}))) ?? {};
+      toast.show(body.error ?? "Couldn't remove the role.", "error");
+      return;
+    }
+    toast.show(`Role “${r.name}” removed.`);
+    await onChanged();
+  }
+
+  return (
+    <Modal title="Manage roles" onClose={onClose}>
+      <p className="text-sm text-ink-500 mb-5">
+        Add your own role names, such as “QA Engineer”. Each one works exactly like the
+        existing role you pick for it: people in it see and can do the same things, and are
+        shown under the new name.
+      </p>
+
+      {roles.length === 0 ? (
+        <p className="text-sm text-ink-500 mb-5">No roles added yet.</p>
+      ) : (
+        <ul className="mb-5 divide-y divide-ink-100 rounded border border-ink-200">
+          {roles.map((r) => (
+            <li key={r.id} className="flex items-center justify-between gap-3 px-3 py-2">
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-ink-900 truncate">{r.name}</div>
+                <div className="text-xs text-ink-500">
+                  Works as {ROLE_LABELS[r.baseRole] ?? r.baseRole} · {r.people}{" "}
+                  {r.people === 1 ? "person" : "people"}
+                </div>
+              </div>
+              <button
+                onClick={() => remove(r)}
+                className="tap-target p-1.5 rounded text-ink-400 hover:text-brand-redText hover:bg-brand-redBg"
+                aria-label={`Remove the role ${r.name}`}
+                title="Remove role"
+              >
+                <Trash2 size={16} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+        <div>
+          <label htmlFor={nameId} className="block text-xs font-medium text-ink-700 mb-1.5">
+            New role name
+          </label>
+          <input
+            id={nameId}
+            value={name}
+            maxLength={CUSTOM_ROLE_NAME_MAX}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. QA Engineer"
+            className="w-full px-3 py-2 rounded border border-ink-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue"
+          />
+        </div>
+        <div>
+          <label htmlFor={baseId} className="block text-xs font-medium text-ink-700 mb-1.5">
+            Works as
+          </label>
+          <select
+            id={baseId}
+            value={baseRole}
+            onChange={(e) => setBaseRole(e.target.value as Role)}
+            className="w-full px-3 py-2 rounded border border-ink-200 text-sm"
+          >
+            {CUSTOM_ROLE_BASES.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABELS[r]}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="flex justify-end gap-2">
+        <button onClick={onClose} className="btn-ghost">
+          Close
+        </button>
+        <button onClick={add} disabled={busy || name.trim().length < 2} className="btn-primary">
+          Add role
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 function ReportingManagerField({
   value,
   onChange,
@@ -800,7 +1031,7 @@ function ReportingManagerField({
         <option value="">Not assigned — every Admin &amp; Lead</option>
         {managers.map((m) => (
           <option key={m.id} value={m.id}>
-            {m.name} · {ROLE_LABELS[m.role]}
+            {m.name} · {roleLabelOf(m)}
           </option>
         ))}
       </select>
